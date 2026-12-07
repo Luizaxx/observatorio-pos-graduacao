@@ -86,3 +86,36 @@ sources:
             description: Nome do CSV de onde a linha veio.
           - name: _carregado_em
             description: Momento da carga na bronze.
+
+      - name: capes_teses
+        description: >
+          Catálogo de teses e dissertações da Coleta Sucupira (CAPES), carregado pela
+          DAG ingest_capes_teses. Uma linha por trabalho de conclusão, um CSV por ano.
+          Nos mestrados profissionais inclui outros formatos (material didático, produto etc.).
+        config:
+          loaded_at_field: _carregado_em
+          freshness:
+            warn_after: {count: 45, period: day}
+        columns:
+          - name: id_producao_intelectual
+            description: Identificador do trabalho na CAPES.
+          - name: an_base
+            description: Ano-base da coleta.
+          - name: nm_producao
+            description: Título do trabalho.
+          - name: nm_subtipo_producao
+            description: Formato do trabalho (tese, dissertação, material didático etc.).
+          - name: nm_grau_academico
+            description: Curso em que o trabalho foi defendido.
+          - name: dt_titulacao
+            description: Data da titulação.
+          - name: ds_palavra_chave
+            description: Palavras-chave separadas por ponto e vírgula.
+          - name: ds_resumo
+            description: Resumo do trabalho.
+          - name: cd_programa
+            description: Código do programa na CAPES.
+          - name: _arquivo_origem
+            description: Nome do CSV de onde a linha veio.
+          - name: _carregado_em
+            description: Momento da carga na bronze.
