@@ -108,3 +108,80 @@ models:
               arguments:
                 min_value: 0
                 max_value: 100
+
+  - name: fct_discentes_por_programa_ano
+    description: >
+      Indicadores de discentes por programa e ano-base. Traz UF, região e área do
+      programa para o painel filtrar e reagregar; a área de avaliação usa o nome
+      mais recente.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [ano_base, codigo_programa]
+    columns:
+      - name: ano_base
+        description: Ano-base da coleta.
+        data_tests:
+          - not_null
+      - name: codigo_programa
+        description: Código do programa na CAPES.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_programas')
+                field: codigo_programa
+      - name: nome_programa
+        description: Nome do programa.
+      - name: sigla_ies
+        description: Sigla da instituição.
+      - name: modalidade
+        description: ACADÊMICO ou PROFISSIONAL.
+      - name: regiao
+        description: Região do programa.
+      - name: uf
+        description: Sigla da UF do programa.
+      - name: grande_area
+        description: Grande área do conhecimento do programa.
+      - name: codigo_area_avaliacao
+        description: Código da área de avaliação da CAPES.
+      - name: area_avaliacao
+        description: Nome mais recente da área de avaliação.
+      - name: total_discentes
+        description: "{{ doc('total_discentes') }}"
+      - name: matriculados
+        description: "{{ doc('matriculados') }}"
+      - name: ingressantes
+        description: "{{ doc('ingressantes') }}"
+      - name: titulados
+        description: "{{ doc('titulados') }}"
+      - name: desligados_ou_abandonos
+        description: "{{ doc('desligados_ou_abandonos') }}"
+      - name: discentes_mestrado
+        description: "{{ doc('discentes_mestrado') }}"
+      - name: discentes_doutorado
+        description: "{{ doc('discentes_doutorado') }}"
+      - name: titulados_mestrado
+        description: "{{ doc('titulados_mestrado') }}"
+      - name: titulados_doutorado
+        description: "{{ doc('titulados_doutorado') }}"
+      - name: estrangeiros
+        description: "{{ doc('estrangeiros') }}"
+      - name: titulados_mestrado_com_tempo
+        description: "{{ doc('titulados_mestrado_com_tempo') }}"
+      - name: meses_medios_titulacao_mestrado
+        description: "{{ doc('meses_medios_titulacao_mestrado') }}"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 360
+      - name: titulados_doutorado_com_tempo
+        description: "{{ doc('titulados_doutorado_com_tempo') }}"
+      - name: meses_medios_titulacao_doutorado
+        description: "{{ doc('meses_medios_titulacao_doutorado') }}"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 360
