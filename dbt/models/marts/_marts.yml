@@ -185,3 +185,87 @@ models:
               arguments:
                 min_value: 1
                 max_value: 360
+
+  - name: dim_teses
+    description: >
+      Um registro por tese, dissertação ou outro trabalho de conclusão, com o que o
+      painel mostra e o que a busca semântica usa. A área de avaliação vem do
+      programa, com o código e o nome mais recente.
+    columns:
+      - name: id_producao
+        description: Identificador do trabalho na CAPES.
+        data_tests:
+          - unique
+          - not_null
+      - name: ano_base
+        description: Ano-base da coleta em que o trabalho foi informado.
+      - name: titulo
+        description: Título do trabalho.
+      - name: tipo_trabalho
+        description: Formato (TESE, DISSERTAÇÃO ou outro).
+      - name: codigo_area_avaliacao
+        description: >
+          Código da área de avaliação do programa no ano-base (ou, se o programa não
+          estiver na base de programas, o código da área com o mesmo nome).
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: area_avaliacao
+        description: Nome mais recente da área de avaliação.
+      - name: hash_texto
+        description: >
+          md5 do título, das palavras-chave e do resumo. A DAG de embeddings compara
+          com o hash que gravou para recalcular só os trabalhos novos ou alterados.
+        data_tests:
+          - not_null
+
+  - name: fct_teses_por_programa_ano
+    description: >
+      Trabalhos de conclusão defendidos por programa e ano-base, com UF, região e
+      área do programa para o painel filtrar e reagregar.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [ano_base, codigo_programa]
+    columns:
+      - name: ano_base
+        description: Ano-base da coleta.
+        data_tests:
+          - not_null
+      - name: codigo_programa
+        description: Código do programa na CAPES.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_programas')
+                field: codigo_programa
+      - name: nome_programa
+        description: Nome do programa.
+      - name: sigla_ies
+        description: Sigla da instituição.
+      - name: regiao
+        description: Região da instituição.
+      - name: uf
+        description: Sigla da UF da instituição.
+      - name: grande_area
+        description: Grande área do conhecimento.
+      - name: codigo_area_avaliacao
+        description: Código da área de avaliação da CAPES.
+      - name: area_avaliacao
+        description: Nome mais recente da área de avaliação.
+      - name: total_trabalhos
+        description: Trabalhos de conclusão de qualquer formato.
+      - name: teses
+        description: Trabalhos no formato tese.
+      - name: dissertacoes
+        description: Trabalhos no formato dissertação.
+      - name: outros_formatos
+        description: Outros formatos aceitos nos mestrados profissionais (produto, material didático etc.).
+      - name: em_ingles
+        description: Trabalhos escritos em inglês.
+      - name: trabalhos_com_paginas
+        description: Trabalhos com número de páginas informado. É o peso de `paginas_medias`.
+      - name: paginas_medias
+        description: Média de páginas entre os trabalhos com páginas informadas.
