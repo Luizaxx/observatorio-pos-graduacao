@@ -36,8 +36,17 @@ def test_detectar_encoding(tmp_path):
     latin.write_bytes("NM_REGIAO\nNORDESTE;SÃO LUÍS\n".encode("latin-1"))
     utf8 = tmp_path / "utf8.csv"
     utf8.write_bytes("NM_REGIAO\nNORDESTE;SÃO LUÍS\n".encode("utf-8"))
-    assert detectar_encoding(latin) == "latin-1"
+    assert detectar_encoding(latin) == "cp1252"
     assert detectar_encoding(utf8) == "utf-8"
+
+
+def test_abrir_csv_cp1252_le_aspas_curvas(tmp_path):
+    arquivo = tmp_path / "cp1252.csv"
+    # 0x93 e 0x94 são aspas curvas no cp1252; 0x81 não existe nele
+    arquivo.write_bytes(b"NM_PRODUCAO\n\x93MEXER COM ELES\x94 \x96 SA\xdaDE\x81\n")
+    assert detectar_encoding(arquivo) == "cp1252"
+    with abrir_csv(arquivo, "cp1252") as f:
+        assert f.read().splitlines()[1] == "\u201cMEXER COM ELES\u201d \u2013 SAÚDE\x81"
 
 
 def test_detectar_encoding_amostra_cortando_caractere(tmp_path):
