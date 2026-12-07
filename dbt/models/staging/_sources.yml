@@ -2,7 +2,7 @@ version: 2
 
 sources:
   - name: bronze
-    description: Dados brutos carregados pela DAG ingest_capes_programas. Todas as colunas são texto.
+    description: Dados brutos carregados pelas DAGs de ingestão da CAPES. Todas as colunas são texto.
     schema: bronze
     tables:
       - name: capes_programas
@@ -44,6 +44,44 @@ sources:
             description: Nota da avaliação CAPES (1 a 7). Pode vir com valores não numéricos.
           - name: ds_situacao_programa
             description: Situação do programa no ano-base (em funcionamento, desativado etc.).
+          - name: _arquivo_origem
+            description: Nome do CSV de onde a linha veio.
+          - name: _carregado_em
+            description: Momento da carga na bronze.
+
+      - name: capes_discentes
+        description: >
+          Discentes da pós-graduação stricto sensu da Coleta Sucupira (CAPES), carregados
+          pela DAG ingest_capes_discentes. Uma linha por discente, curso e ano-base.
+          Tem dados pessoais (nome, documento mascarado, ano de nascimento), que não
+          passam para a prata.
+        config:
+          loaded_at_field: _carregado_em
+          freshness:
+            warn_after: {count: 45, period: day}
+        columns:
+          - name: an_base
+            description: Ano-base da coleta.
+          - name: id_pessoa
+            description: Identificador da pessoa na CAPES.
+          - name: cd_programa_ies
+            description: Código do programa na CAPES.
+          - name: ds_grau_academico_discente
+            description: Curso do discente (mestrado, doutorado, mestrado profissional ou doutorado profissional).
+          - name: st_ingressante
+            description: SIM se o discente entrou no curso no ano-base.
+          - name: nm_situacao_discente
+            description: Situação no fim do ano-base (matriculado, titulado, desligado etc.).
+          - name: dt_matricula_discente
+            description: Data da matrícula no curso.
+          - name: dt_situacao_discente
+            description: Data da última mudança de situação.
+          - name: qt_mes_titulacao
+            description: Meses entre a matrícula e a titulação. Zero para quem não se titulou.
+          - name: ds_faixa_etaria
+            description: Faixa etária do discente.
+          - name: ds_tipo_nacionalidade_discente
+            description: BRASILEIRO ou ESTRANGEIRO.
           - name: _arquivo_origem
             description: Nome do CSV de onde a linha veio.
           - name: _carregado_em
