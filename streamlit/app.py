@@ -11,6 +11,7 @@ paginas = [
     st.Page("paginas/por_uf.py", title="Por UF"),
     st.Page("paginas/por_area.py", title="Por área"),
     st.Page("paginas/busca.py", title="Busca de programas"),
+    st.Page("paginas/teses.py", title="Busca de teses"),
 ]
 
 st.navigation(paginas).run()
