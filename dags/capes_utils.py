@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import re
@@ -25,8 +26,21 @@ def filtrar_csvs(recursos: list[dict]) -> list[dict]:
     ]
 
 
+def _byte_como_latin1(erro: UnicodeDecodeError) -> tuple[str, int]:
+    """Os cinco bytes que o cp1252 não define (0x81, 0x8D, 0x8F, 0x90, 0x9D)
+    viram o caractere latin-1 de mesmo código, em vez de interromper a leitura."""
+    return erro.object[erro.start : erro.end].decode("latin-1"), erro.end
+
+
+codecs.register_error("capes_latin1", _byte_como_latin1)
+
+
 def detectar_encoding(caminho: Path, amostra: int = 4 << 20) -> str:
-    """Olha o começo do arquivo: se for utf-8 válido, é utf-8; senão, latin-1."""
+    """Olha o começo do arquivo: se for utf-8 válido, é utf-8; senão, cp1252.
+
+    Os CSVs da CAPES que não são utf-8 vêm do Windows (cp1252), e não em latin-1:
+    as aspas curvas e o travessão ficam nos bytes 0x80-0x9F, que no latin-1 são
+    caracteres de controle."""
     with open(caminho, "rb") as f:
         bloco = f.read(amostra)
     # o corte da amostra pode cair no meio de um caractere de vários bytes
@@ -34,7 +48,7 @@ def detectar_encoding(caminho: Path, amostra: int = 4 << 20) -> str:
         bloco.decode("utf-8")
     except UnicodeDecodeError as erro:
         if erro.start < len(bloco) - 3:
-            return "latin-1"
+            return "cp1252"
     return "utf-8"
 
 
@@ -62,9 +76,9 @@ def uniao_colunas(cabecalhos: list[list[str]]) -> list[str]:
 def abrir_csv(caminho: Path, encoding: str) -> TextIO:
     # utf-8-sig descarta o BOM, que de outro modo grudaria na primeira coluna;
     # newline="" deixa o módulo csv tratar quebras dentro de aspas
-    return open(
-        caminho, encoding="utf-8-sig" if encoding == "utf-8" else encoding, newline=""
-    )
+    if encoding == "utf-8":
+        return open(caminho, encoding="utf-8-sig", newline="")
+    return open(caminho, encoding=encoding, errors="capes_latin1", newline="")
 
 
 class LeitorCopy:
