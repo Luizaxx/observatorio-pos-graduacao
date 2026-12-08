@@ -20,7 +20,12 @@ import pendulum
 from airflow.decorators import dag, task
 from airflow.operators.bash import BashOperator
 
-from datasets import BRONZE_CAPES_DISCENTES, BRONZE_CAPES_PROGRAMAS, BRONZE_CAPES_TESES
+from datasets import (
+    BRONZE_CAPES_DISCENTES,
+    BRONZE_CAPES_PROGRAMAS,
+    BRONZE_CAPES_TESES,
+    OURO_DIM_TESES,
+)
 
 log = logging.getLogger(__name__)
 
@@ -72,12 +77,14 @@ def transform_dbt():
         append_env=True,
     )
 
+    # ao terminar, avisa a DAG de embeddings (que não faz nada se não houver teses)
     dbt_build = BashOperator(
         task_id="dbt_build",
         bash_command=f"{DBT_BIN} build {{{{ ti.xcom_pull(task_ids='fontes_ausentes') }}}}",
         cwd=DBT_DIR,
         env=DBT_ENV,
         append_env=True,
+        outlets=[OURO_DIM_TESES],
     )
 
     [fontes_ausentes(), dbt_deps] >> dbt_build

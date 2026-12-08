@@ -1,6 +1,6 @@
 # Observatório da Pós-Graduação Brasileira
 
-Pipeline de dados de ponta a ponta sobre os dados abertos da CAPES (Plataforma Sucupira): ingestão orquestrada com **Apache Airflow**, armazenamento em **PostgreSQL** com arquitetura medalhão (bronze → prata → ouro), transformação e testes de qualidade com **dbt** e painel interativo em **Streamlit**. Tudo sobe com Docker e usa apenas ferramentas open source.
+Pipeline de dados de ponta a ponta sobre os dados abertos da CAPES (Plataforma Sucupira): programas, discentes e o catálogo de teses e dissertações. Ingestão orquestrada com **Apache Airflow**, armazenamento em **PostgreSQL** com arquitetura medalhão (bronze → prata → ouro), transformação e testes de qualidade com **dbt**, busca semântica com **pgvector** e embeddings calculados em CPU, e painel interativo em **Streamlit**. Tudo sobe com Docker e usa apenas ferramentas open source.
 
 ## Arquitetura
 
@@ -8,60 +8,75 @@ Pipeline de dados de ponta a ponta sobre os dados abertos da CAPES (Plataforma S
  Portal de Dados Abertos CAPES (API CKAN)
               │
               ▼
- ┌──────────────────────── Airflow ────────────────────────┐
- │                                                         │
- │  ingest_capes_programas            transform_dbt        │
- │  ─────────────────────             ─────────────        │
- │  descobrir_recursos                dbt_deps             │
- │    └─► baixar_csv (1 por ano)        └─► dbt_build      │
- │          └─► carregar_bronze               ▲            │
- │                └─► validar_bronze ─────────┘            │
- │                       (Dataset)                         │
- └─────────┬──────────────────────────────────┬────────────┘
-           ▼                                  ▼
-       data/raw/              PostgreSQL (observatorio)
-                          bronze ─► prata ─► ouro
-                                              │
-                                              ▼
-                                  Streamlit (painel, :8501)
+ ┌─────────────────────────────── Airflow ───────────────────────────────┐
+ │                                                                       │
+ │  ingest_capes_programas ─┐                                            │
+ │  ingest_capes_discentes ─┼─► transform_dbt ──► embeddings_teses       │
+ │  ingest_capes_teses ─────┘   ─────────────     ────────────────       │
+ │  ───────────────────────     fontes_ausentes   gerar_embeddings       │
+ │  descobrir_recursos          dbt_deps            └─► criar_indice     │
+ │    └─► baixar_csv              └─► dbt_build                          │
+ │          └─► carregar_bronze                                          │
+ │                └─► validar_bronze                                     │
+ │                                                                       │
+ └────────┬───────────────────────────┬───────────────────┬──────────────┘
+          ▼                           ▼                   ▼
+      data/raw/          PostgreSQL + pgvector (observatorio)
+    data/modelos/      bronze ─► prata ─► ouro      busca.teses_embeddings
+                                         │                   │
+                                         └─────────┬─────────┘
+                                                   ▼
+                                       Streamlit (painel, :8501)
 ```
 
-A DAG de ingestão roda semanalmente. Quando ela termina com sucesso, publica o Dataset da tabela bronze, e isso dispara a `transform_dbt`, que reconstrói a prata e a ouro e roda os testes. O painel lê só a camada ouro.
+Cada fonte tem sua DAG de ingestão, que roda semanalmente. Quando uma delas termina com sucesso, publica o Dataset da sua tabela bronze, e isso dispara a `transform_dbt`, que reconstrói a prata e a ouro e roda os testes. Ao terminar, a `transform_dbt` publica o Dataset da `dim_teses`, que dispara a `embeddings_teses`: ela calcula os vetores dos trabalhos do último ano-base que ainda não têm vetor, para a busca semântica. O painel lê a camada ouro e os embeddings.
 
 ## Camadas
 
 | Camada | Schema | Conteúdo | Quem escreve |
 |---|---|---|---|
 | Bronze | `bronze` | CSVs da CAPES como vieram, tudo em texto, com colunas de linhagem | Airflow |
-| Prata | `prata` | `stg_capes__programas`: dado tipado, com nomes legíveis e uma linha por programa por ano-base | dbt |
-| Ouro | `ouro` | `dim_programas`, `fct_programas_por_uf_ano` e `fct_programas_por_area_ano`, prontas para o painel | dbt |
+| Prata | `prata` | `stg_capes__programas`, `stg_capes__discentes` e `stg_capes__teses`: dado tipado, com nomes legíveis e sem dados pessoais desnecessários | dbt |
+| Ouro | `ouro` | Dimensões e fatos prontos para o painel (tabela abaixo) | dbt |
+| Busca | `busca` | `teses_embeddings`: um vetor por trabalho, com índice HNSW | Airflow |
 
-As tabelas de fatos têm as mesmas métricas: total de programas, em funcionamento, acadêmicos, profissionais, com doutorado, conceito médio e programas nota 6 ou 7 (quantidade e percentual).
+| Fonte | Tabelas na ouro | Métricas |
+|---|---|---|
+| Programas | `dim_programas`, `fct_programas_por_uf_ano`, `fct_programas_por_area_ano` | Total de programas, em funcionamento, acadêmicos, profissionais, com doutorado, conceito médio e programas nota 6 ou 7 |
+| Discentes | `fct_discentes_por_programa_ano` | Discentes, matriculados, ingressantes, titulados, desligados ou abandonos, estrangeiros, por nível, e tempo médio até a titulação no mestrado e no doutorado |
+| Teses e dissertações | `dim_teses` (catálogo pronto para a busca), `fct_teses_por_programa_ano` | Trabalhos defendidos por formato (tese, dissertação, outros), em inglês e média de páginas |
+
+As tabelas de programas por UF e por área têm as mesmas métricas. As de discentes e teses são por programa e trazem UF, região e área do programa, para o painel filtrar e reagregar como quiser. Médias vêm acompanhadas da quantidade que as pesa.
 
 ## Estrutura
 
 ```
 observatorio-pos-graduacao/
 ├── dags/
-│   ├── ingest_capes_programas.py   # DAG de ingestão
+│   ├── ingestao_capes.py           # fluxo de ingestão comum às fontes
+│   ├── ingest_capes_*.py           # uma DAG de ingestão por fonte
 │   ├── transform_dbt.py            # DAG que roda o dbt
-│   ├── datasets.py                 # Dataset que liga as duas DAGs
-│   └── capes_utils.py              # funções puras (testadas)
+│   ├── embeddings_teses.py         # DAG da busca semântica
+│   ├── datasets.py                 # Datasets que ligam as DAGs
+│   ├── capes_utils.py              # funções puras da ingestão (testadas)
+│   └── embeddings_utils.py         # funções puras da busca semântica (testadas)
 ├── dbt/
 │   ├── models/staging/             # bronze → prata
 │   ├── models/marts/               # prata → ouro
 │   ├── macros/                     # métricas compartilhadas e nome dos schemas
 │   ├── tests/                      # testes singulares
 │   └── profiles.yml                # conexão via variáveis de ambiente
+├── embeddings/requirements.txt     # venv do fastembed na imagem do Airflow
 ├── streamlit/
 │   ├── app.py                      # navegação entre as páginas
-│   ├── paginas/                    # visão geral, por UF, por área e busca
-│   ├── db.py                       # conexão e consultas em cache
+│   ├── paginas/                    # visão geral, por UF, por área, discentes e as buscas
+│   ├── db.py                       # conexão, consultas em cache e busca vetorial
+│   ├── busca_semantica.py          # embedding das consultas
 │   ├── indicadores.py              # agregação dos indicadores
 │   ├── graficos.py                 # estilo dos gráficos e formatação
 │   ├── dados/ufs.geojson           # malha das UFs (IBGE)
 │   └── Dockerfile
-├── sql/init/                       # cria banco do Airflow e schemas bronze/prata/ouro
+├── sql/init/                       # cria banco do Airflow, schemas e extensão pgvector
 ├── tests/                          # testes com pytest
 ├── docs/img/                       # capturas de tela do painel
 ├── Dockerfile                      # Airflow + dbt
@@ -72,18 +87,22 @@ observatorio-pos-graduacao/
 
 ## Como rodar
 
-Pré-requisitos: Docker e Docker Compose.
+Pré-requisitos: Docker e Docker Compose, e uns 15 GB livres em disco. Os CSVs de 2021 a 2024 somam cerca de 2,7 GB (quase 2 GB só de teses), e o banco fica com algumas vezes isso.
 
 ```bash
 cp .env.example .env
 # Linux: coloque o resultado de `id -u` em AIRFLOW_UID no .env
-mkdir -p data logs
+# data/modelos precisa existir antes: senão o Docker a cria como root e o Airflow
+# não consegue baixar o modelo de embeddings
+mkdir -p data/modelos logs
 docker compose up -d --build
 ```
 
 1. Acesse http://localhost:8080 (usuário e senha: `admin` / `admin`).
-2. Ative as DAGs **`ingest_capes_programas`** e **`transform_dbt`**.
-3. Dispare a ingestão com ▶ *Trigger DAG*. Quando ela terminar, a `transform_dbt` começa sozinha.
+2. Ative as DAGs **`ingest_capes_programas`**, **`ingest_capes_discentes`**, **`ingest_capes_teses`**, **`transform_dbt`** e **`embeddings_teses`**.
+3. Dispare as três ingestões com ▶ *Trigger DAG*, começando pela de programas. A `transform_dbt` começa sozinha depois de cada uma, e a `embeddings_teses` depois da `transform_dbt`.
+
+A primeira execução da `embeddings_teses` é a mais demorada: são cerca de 92 mil trabalhos no último ano-base, a uns 10 por segundo em CPU (umas 2,5 horas num notebook, menos numa máquina com mais núcleos). Ela grava em lotes, então pode ser interrompida e continua de onde parou. O painel já busca nos trabalhos processados e avisa enquanto a busca está parcial. Nas execuções seguintes só entram os trabalhos novos ou alterados. Para buscar em mais anos, aumente `EMBEDDINGS_ANOS` no `.env` (o tempo cresce na mesma proporção).
 4. Confira o resultado:
 
 ```bash
@@ -103,7 +122,7 @@ O Postgres fica exposto no host na porta **5434**, para não conflitar com outro
 
 ## Painel
 
-O painel tem quatro páginas. Todas usam a coleta mais recente por padrão e os números seguem o padrão brasileiro (4.635 / 4,38).
+O painel tem seis páginas. Todas usam a coleta mais recente por padrão e os números seguem o padrão brasileiro (4.635 / 4,38).
 
 **Visão geral:** números do último ano-base com a variação em relação ao anterior (programas, conceito médio, % com doutorado e % com nota 6 ou 7), evolução do total de programas e distribuição por região.
 
@@ -120,6 +139,10 @@ O painel tem quatro páginas. Todas usam a coleta mais recente por padrão e os 
 **Busca de programas:** busca por nome do programa ou da instituição (sem diferenciar acentos e maiúsculas), filtros por UF, grande área, modalidade e conceito, e exportação do resultado em CSV.
 
 ![Busca de programas](docs/img/busca.png)
+
+**Discentes:** filtros por ano-base, UF e grande área. Números do ano com a variação em relação ao anterior, evolução de matriculados, ingressantes e titulados, meses até a titulação no mestrado e no doutorado ao longo dos anos e por área, e comparação entre as UFs.
+
+**Busca de teses:** busca semântica no catálogo de teses e dissertações do último ano-base. A pessoa descreve um tema com suas palavras ("inteligência artificial na agricultura") e o painel mostra os trabalhos de sentido mais próximo, mesmo sem as mesmas palavras, com título, grau, programa, instituição, trecho do resumo e link para a Plataforma Sucupira. Tem filtros por grande área, UF e grau e exportação em CSV.
 
 O código do painel fica montado no container, então ele recarrega ao salvar um arquivo. Se uma mudança não aparecer, reinicie o serviço com `docker compose restart streamlit`.
 
@@ -151,11 +174,11 @@ E abra http://localhost:8081.
 
 ### Testes de qualidade
 
-O `dbt build` roda 26 testes junto com os modelos. Se algum falhar, a `transform_dbt` falha e os modelos seguintes não são atualizados.
+O `dbt build` roda 73 testes junto com os modelos. Se algum falhar, a `transform_dbt` falha e os modelos seguintes não são atualizados.
 
-- **Prata:** chave única por programa e ano-base, campos obrigatórios, valores aceitos para UF, região, modalidade, grau e situação, e conceito entre 1 e 7.
-- **Ouro:** chave única em cada tabela e métricas dentro da faixa esperada.
-- **`assert_ouro_total_igual_prata`:** a soma de programas por ano nas tabelas agregadas tem que bater com a prata.
+- **Prata:** chave única (programa e ano-base; discente, curso e ano-base; trabalho), campos obrigatórios, valores aceitos para UF, região, modalidade, grau e situação, conceito entre 1 e 7 e tempo de titulação só para titulados.
+- **Ouro:** chave única em cada tabela, métricas dentro da faixa esperada e ligação das tabelas de discentes e teses com a `dim_programas` (todo programa precisa existir nela).
+- **`assert_ouro_total_igual_prata`**, **`assert_ouro_discentes_igual_prata`** e **`assert_ouro_teses_igual_prata`:** os totais por ano nas tabelas da ouro têm que bater com a prata.
 
 ## Testes das funções Python
 
@@ -167,7 +190,10 @@ pytest tests/
 ## Decisões técnicas
 
 - **Descoberta via API CKAN:** a DAG lista os CSVs do dataset em vez de ter URLs fixas, então anos novos publicados pela CAPES entram sem mudar código.
-- **Dynamic Task Mapping:** um download por arquivo, em paralelo e com retentativas independentes.
+- **Dynamic Task Mapping:** um download por arquivo, com retentativas independentes. No máximo dois ao mesmo tempo, porque o servidor da CAPES derruba conexões longas e não aceita retomar um download do meio. Cada arquivo é baixado para um `.part` e conferido com o `Content-Length` antes de ir para o destino, e arquivos já completos não são baixados de novo.
+- **Carga em streaming com `COPY`:** os CSVs de teses passam de 450 MB por ano e não caberiam na memória do container com pandas. Cada arquivo vai para o Postgres com `COPY`, passando por um leitor que converte para utf-8 e completa linhas truncadas com nulos (com aviso no log). Uma linha com campos a mais interrompe a carga, porque indica erro de leitura.
+- **Substituição em uma transação:** a tabela da bronze é recriada numa única transação; se um arquivo falhar, a versão anterior fica intacta.
+- **Uma DAG por fonte:** o fluxo de ingestão é comum (`ingestao_capes.py`), e cada fonte é uma DAG de poucas linhas com seu próprio Dataset.
 - **Bronze como texto:** todas as colunas entram como `text`, preservando o dado bruto; tipagem e limpeza ficam para a camada prata (dbt).
 - **Colunas de linhagem:** `_arquivo_origem` e `_carregado_em` permitem rastrear cada linha até a fonte.
 - **Validação após a carga:** a DAG falha se a contagem no banco divergir do que foi lido.
@@ -177,6 +203,27 @@ pytest tests/
 - **Prata como tabela, não view:** a ingestão recria a bronze a cada carga, e o Postgres não deixa dropar uma tabela com views dependentes.
 - **Dataset em vez de horário fixo:** a `transform_dbt` roda logo depois de cada ingestão bem-sucedida, sem depender de acertar horários entre as DAGs.
 - **dbt num venv separado na imagem:** evita conflito de dependências com o Airflow.
+- **CSVs em cp1252:** os arquivos da CAPES que não estão em utf-8 vêm do Windows. Lidos como latin-1, as aspas curvas e os travessões dos títulos viravam caracteres de controle.
+- **`transform_dbt` com qualquer fonte:** ela roda depois de qualquer ingestão. Fontes que ainda não foram carregadas ficam fora do build, com tudo o que depende delas, para a primeira ingestão não falhar por falta de tabela.
+
+### Discentes e teses
+
+- **Dados pessoais:** a base de discentes traz nome, documento mascarado e ano de nascimento. Eles ficam só na bronze: a prata guarda o identificador da CAPES (necessário para a chave) e a faixa etária. O catálogo de teses é público e identifica autor e orientador de cada trabalho, então esses nomes chegam até o painel.
+- **Vínculo, não pessoa:** cada linha de discentes é um vínculo com um curso no ano. Quem se titula no mestrado e entra no doutorado no mesmo ano conta nos dois, como na CAPES.
+- **Tempo de titulação:** vem zero para quem não se titulou e, em poucos titulados por ano, por falha de registro. Nos dois casos fica nulo, para não puxar a média para baixo.
+- **Área das teses:** o catálogo traz o nome da área de avaliação, mas não o código. O código vem do programa no mesmo ano-base, para as teses usarem a mesma série de áreas que programas e discentes.
+- **Fatos por programa:** discentes e teses são agregados por programa e ano-base, com UF, região e área do programa nas colunas. Assim o painel cruza UF e grande área ao mesmo tempo, o que tabelas separadas por UF e por área não permitiriam.
+- **Outros formatos:** nos mestrados profissionais o trabalho de conclusão pode ser um produto, um material didático, um software etc. Eles ficam na base, separados de teses e dissertações.
+
+### Busca semântica
+
+- **Modelo:** `intfloat/multilingual-e5-small`, open source, multilíngue e pequeno (384 dimensões, 470 MB), rodando em CPU com o fastembed (ONNX), sem GPU nem API externa. O fastembed não traz esse modelo na lista dele, então ele é registrado a partir do ONNX que o próprio repositório publica. O e5 pede os prefixos `passage:` nos documentos e `query:` nas consultas. Dá para trocar em `EMBEDDINGS_MODELO`, e a DAG recalcula tudo.
+- **Texto em minúsculas e curto:** a CAPES publica tudo em caixa alta, e o modelo entende pior assim; nos testes, as buscas acharam trabalhos mais pertinentes com os dois lados em minúsculas. Entram o título, as palavras-chave e os primeiros 800 caracteres (o tempo cresce com o tamanho do texto, e o começo do resumo já diz do que o trabalho trata).
+- **Último ano-base:** a busca cobre os trabalhos do ano-base mais recente (cerca de 92 mil), o que mantém a primeira carga em poucas horas numa CPU comum. Trabalhos que saem do recorte têm o vetor apagado.
+- **Incremental pelo hash:** a `dim_teses` traz um md5 do texto. A DAG calcula só os trabalhos que ainda não têm vetor, com texto alterado ou gerados por outro modelo, e grava em lotes para retomar de onde parou.
+- **Sem percentual de semelhança:** no e5 a similaridade fica quase toda entre 0,8 e 0,9, então o painel mostra só a ordem dos resultados; o CSV traz o valor.
+- **pgvector no mesmo Postgres:** os vetores ficam em `halfvec` (metade do espaço de `vector`, sem perda perceptível na busca) com um índice HNSW por cosseno, no schema `busca`, fora dos schemas que o dbt recria. A consulta usa o `iterative_scan` do pgvector 0.8 para os filtros não reduzirem a quantidade de resultados.
+- **Mesmo modelo nos dois lados:** o Airflow baixa o modelo para `data/modelos`, e o painel monta essa pasta só para leitura e calcula o vetor da consulta com o mesmo modelo.
 
 ### Painel
 
@@ -193,8 +240,19 @@ pytest tests/
 - [x] Etapa 1 — Ingestão dos programas de pós-graduação na camada bronze
 - [x] Etapa 2 — Modelos dbt (prata e ouro) com testes de qualidade
 - [x] Etapa 3 — Painel em Streamlit com indicadores por UF, área e ano
-- [ ] Etapa 4 — Novas fontes (discentes, teses e dissertações) e busca semântica com embeddings
+- [x] Etapa 4 — Novas fontes (discentes, teses e dissertações) e busca semântica com embeddings
 - [ ] Etapa 5 — CI com GitHub Actions e MinIO como data lake
+
+## Atualizando uma instalação anterior à etapa 4
+
+O Postgres passou a usar a imagem `pgvector/pgvector:pg16`. É a mesma versão do Postgres, então o volume atual continua servindo. Depois de baixar o código:
+
+```bash
+mkdir -p data/modelos
+docker compose up -d --build
+```
+
+A `embeddings_teses` cria a extensão `vector` e o schema `busca` se eles ainda não existirem. Rode de novo as ingestões para recarregar a bronze com o encoding corrigido: os CSVs já baixados não são baixados de novo.
 
 ## Fonte dos dados
 
