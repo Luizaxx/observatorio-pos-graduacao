@@ -22,3 +22,15 @@ def _engine():
 def consultar(sql: str, **params) -> pd.DataFrame:
     with _engine().connect() as conn:
         return pd.read_sql(text(sql), conn, params=params)
+
+
+def consultar_semelhantes(sql: str, **params) -> pd.DataFrame:
+    """Consulta de busca vetorial, sem cache (cada busca é diferente).
+
+    O iterative_scan do pgvector faz o índice HNSW continuar a busca quando os
+    filtros descartam vizinhos; sem ele, uma busca filtrada por uma área pequena
+    poderia voltar com menos resultados do que o pedido."""
+    with _engine().begin() as conn:
+        conn.execute(text("set local hnsw.ef_search = 100"))
+        conn.execute(text("set local hnsw.iterative_scan = relaxed_order"))
+        return pd.read_sql(text(sql), conn, params=params)

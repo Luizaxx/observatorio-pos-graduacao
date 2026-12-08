@@ -122,3 +122,215 @@ models:
         description: CSV de onde a linha veio.
       - name: carregado_em
         description: Momento da carga na bronze.
+
+  - name: stg_capes__discentes
+    description: >
+      Discentes limpos e tipados. Uma linha por discente, curso e ano-base. Nome,
+      documento, ano de nascimento e orientador ficam só na bronze.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [ano_base, id_discente, codigo_programa, grau_academico]
+      # tempo de titulação só existe para quem se titulou
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "meses_ate_titulacao is null or situacao = 'TITULADO'"
+    columns:
+      - name: ano_base
+        description: Ano-base da coleta Sucupira.
+        data_tests:
+          - not_null
+      - name: id_discente
+        description: Identificador da pessoa na CAPES.
+        data_tests:
+          - not_null
+      - name: codigo_programa
+        description: Código do programa na CAPES.
+        data_tests:
+          - not_null
+      - name: grau_academico
+        description: Curso do discente.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MESTRADO", "DOUTORADO", "MESTRADO PROFISSIONAL", "DOUTORADO PROFISSIONAL"]
+      - name: nivel
+        description: MESTRADO ou DOUTORADO, juntando acadêmico e profissional.
+      - name: ingressante
+        description: Verdadeiro se o discente entrou no curso no ano-base.
+        data_tests:
+          - not_null
+      - name: situacao
+        description: Situação no fim do ano-base.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MATRICULADO", "TITULADO", "DESLIGADO", "ABANDONOU", "MUDANÇA DE NÍVEL SEM DEFESA"]
+      - name: data_matricula
+        description: Data da matrícula no curso.
+      - name: data_situacao
+        description: Data da última mudança de situação.
+      - name: meses_ate_titulacao
+        description: >
+          Meses entre a matrícula e a titulação, só para titulados. Nulo quando a
+          CAPES informa zero para um titulado (poucos casos por ano).
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 360
+      - name: faixa_etaria
+        description: Faixa etária do discente (ex. 25 A 29 ANOS).
+      - name: estrangeiro
+        description: Verdadeiro para discentes de nacionalidade estrangeira.
+      - name: pais_nacionalidade
+        description: País de nacionalidade.
+      - name: nome_programa
+        description: Nome do programa.
+      - name: modalidade
+        description: ACADÊMICO ou PROFISSIONAL.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ACADÊMICO", "PROFISSIONAL"]
+      - name: conceito_programa
+        description: Conceito do programa no ano-base. Nulo para programas sem avaliação.
+      - name: grande_area
+        description: Grande área do conhecimento do programa.
+        data_tests:
+          - not_null
+      - name: codigo_area_avaliacao
+        description: Código da área de avaliação da CAPES.
+        data_tests:
+          - not_null
+      - name: area_avaliacao
+        description: Área de avaliação da CAPES.
+      - name: codigo_ies_capes
+        description: Código da instituição na CAPES.
+      - name: sigla_ies
+        description: Sigla da instituição.
+      - name: nome_ies
+        description: Nome da instituição.
+      - name: dependencia_administrativa
+        description: PÚBLICA ou PRIVADA.
+      - name: regiao
+        description: Região do país.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["NORTE", "NORDESTE", "CENTRO-OESTE", "SUDESTE", "SUL"]
+      - name: uf
+        description: Sigla da UF do programa.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
+      - name: municipio
+        description: Município do programa.
+      - name: arquivo_origem
+        description: CSV de onde a linha veio.
+      - name: carregado_em
+        description: Momento da carga na bronze.
+
+  - name: stg_capes__teses
+    description: >
+      Teses, dissertações e outros trabalhos de conclusão, limpos e tipados. Uma
+      linha por trabalho. Os textos seguem a grafia da CAPES (maiúsculas).
+    columns:
+      - name: id_producao
+        description: Identificador do trabalho na CAPES.
+        data_tests:
+          - unique
+          - not_null
+      - name: ano_base
+        description: Ano-base da coleta em que o trabalho foi informado.
+        data_tests:
+          - not_null
+      - name: titulo
+        description: Título do trabalho.
+        data_tests:
+          - not_null
+      - name: tipo_trabalho
+        description: Formato (TESE, DISSERTAÇÃO ou outro formato dos mestrados profissionais).
+        data_tests:
+          - not_null
+      - name: grau_academico
+        description: Curso em que o trabalho foi defendido.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MESTRADO", "DOUTORADO", "MESTRADO PROFISSIONAL", "DOUTORADO PROFISSIONAL"]
+      - name: nivel
+        description: MESTRADO ou DOUTORADO, juntando acadêmico e profissional.
+      - name: data_titulacao
+        description: Data da titulação.
+        data_tests:
+          - not_null
+      - name: data_matricula
+        description: Data da matrícula do autor no curso.
+      - name: palavras_chave
+        description: Palavras-chave separadas por ponto e vírgula.
+      - name: resumo
+        description: Resumo em português (ou no idioma do trabalho). Nulo quando vem vazio.
+      - name: palavras_chave_ingles
+        description: Palavras-chave em inglês.
+      - name: resumo_ingles
+        description: Resumo em inglês.
+      - name: idioma
+        description: Idioma do trabalho (PORTUGUES, INGLES...).
+      - name: paginas
+        description: Número de páginas. Nulo quando não informado.
+      - name: area_concentracao
+        description: Área de concentração do programa.
+      - name: linha_pesquisa
+        description: Linha de pesquisa do trabalho.
+      - name: url_texto_completo
+        description: Página do trabalho na Plataforma Sucupira.
+      - name: biblioteca_depositaria
+        description: Biblioteca ou repositório onde o trabalho foi depositado.
+      - name: nome_autor
+        description: Nome do autor, como publicado no catálogo.
+      - name: nome_orientador
+        description: Nome do orientador, como publicado no catálogo.
+      - name: codigo_programa
+        description: Código do programa na CAPES.
+        data_tests:
+          - not_null
+      - name: nome_programa
+        description: Nome do programa.
+      - name: grande_area
+        description: Grande área do conhecimento.
+        data_tests:
+          - not_null
+      - name: area_conhecimento
+        description: Área do conhecimento.
+      - name: area_avaliacao
+        description: Área de avaliação da CAPES.
+      - name: codigo_ies_capes
+        description: Código da instituição na CAPES.
+      - name: sigla_ies
+        description: Sigla da instituição.
+      - name: nome_ies
+        description: Nome da instituição.
+      - name: regiao
+        description: Região do país.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["NORTE", "NORDESTE", "CENTRO-OESTE", "SUDESTE", "SUL"]
+      - name: uf
+        description: Sigla da UF da instituição.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
+      - name: arquivo_origem
+        description: CSV de onde a linha veio.
+      - name: carregado_em
+        description: Momento da carga na bronze.
