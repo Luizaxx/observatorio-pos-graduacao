@@ -11,6 +11,9 @@ x-airflow-common: &airflow-common
     WAREHOUSE_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/observatorio
     DBT_HOST: postgres
     DBT_PORT: "5432"
+    EMBEDDINGS_MODELO: ${EMBEDDINGS_MODELO:-intfloat/multilingual-e5-small}
+    EMBEDDINGS_ANOS: ${EMBEDDINGS_ANOS:-1}
+    EMBEDDINGS_CACHE: /opt/airflow/data/modelos
   volumes:
     - ./dags:/opt/airflow/dags
     - ./data:/opt/airflow/data
@@ -23,7 +26,8 @@ x-airflow-common: &airflow-common
 
 services:
   postgres:
-    image: postgres:16
+    # Postgres 16 com a extensão pgvector, usada na busca semântica
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -68,11 +72,16 @@ services:
     build: ./streamlit
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/observatorio
+      EMBEDDINGS_MODELO: ${EMBEDDINGS_MODELO:-intfloat/multilingual-e5-small}
+      EMBEDDINGS_ANOS: ${EMBEDDINGS_ANOS:-1}
+      EMBEDDINGS_CACHE: /modelos
     ports:
       - "8501:8501"
-    # código montado para o Streamlit recarregar ao salvar
+    # código montado para o Streamlit recarregar ao salvar; o modelo da busca
+    # semântica é o mesmo que o Airflow baixou, só para leitura
     volumes:
       - ./streamlit:/app
+      - ./data/modelos:/modelos:ro
     depends_on:
       postgres:
         condition: service_healthy
