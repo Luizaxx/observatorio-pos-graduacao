@@ -119,7 +119,7 @@ models:
       - name: municipio
         description: Município do programa.
       - name: arquivo_origem
-        description: CSV de onde a linha veio.
+        description: Objeto do data lake (s3://...) de onde a linha veio.
       - name: carregado_em
         description: Momento da carga na bronze.
 
@@ -232,7 +232,7 @@ models:
       - name: municipio
         description: Município do programa.
       - name: arquivo_origem
-        description: CSV de onde a linha veio.
+        description: Objeto do data lake (s3://...) de onde a linha veio.
       - name: carregado_em
         description: Momento da carga na bronze.
 
@@ -331,6 +331,6 @@ models:
               arguments:
                 values: ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"]
       - name: arquivo_origem
-        description: CSV de onde a linha veio.
+        description: Objeto do data lake (s3://...) de onde a linha veio.
       - name: carregado_em
         description: Momento da carga na bronze.

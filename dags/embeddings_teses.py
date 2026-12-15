@@ -169,7 +169,7 @@ def embeddings_teses():
                 """,
                 [
                     (id_, hash_, versao, vetor_pgvector(v))
-                    for (id_, hash_, *_), v in zip(linhas, vetores)
+                    for (id_, hash_, *_), v in zip(linhas, vetores, strict=True)
                 ],
                 template="(%s, %s, %s, %s::halfvec)",
             )

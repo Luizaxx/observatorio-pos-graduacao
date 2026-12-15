@@ -3,7 +3,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from db import consultar
-from graficos import AZUL, CINZA, FONTE, estilo, nome, numero
+from graficos import AZUL, CINZA, FONTE, estilo, nome
 from indicadores import INDICADORES, agregar, com_percentuais
 
 # Grandes áreas que não estão em foco no comparativo

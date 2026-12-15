@@ -1,0 +1,2 @@
+# amostras da CAPES: mesmos bytes do original (cp1252 e CRLF), sem conversão do git
+tests/amostras/**/*.csv -text

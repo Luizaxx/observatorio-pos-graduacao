@@ -1,6 +1,8 @@
 # Observatório da Pós-Graduação Brasileira
 
-Pipeline de dados de ponta a ponta sobre os dados abertos da CAPES (Plataforma Sucupira): programas, discentes e o catálogo de teses e dissertações. Ingestão orquestrada com **Apache Airflow**, armazenamento em **PostgreSQL** com arquitetura medalhão (bronze → prata → ouro), transformação e testes de qualidade com **dbt**, busca semântica com **pgvector** e embeddings calculados em CPU, e painel interativo em **Streamlit**. Tudo sobe com Docker e usa apenas ferramentas open source.
+[![CI](https://github.com/Luizaxx/observatorio-pos-graduacao/actions/workflows/ci.yml/badge.svg)](https://github.com/Luizaxx/observatorio-pos-graduacao/actions/workflows/ci.yml)
+
+Pipeline de dados de ponta a ponta sobre os dados abertos da CAPES (Plataforma Sucupira): programas, discentes e o catálogo de teses e dissertações. Ingestão orquestrada com **Apache Airflow**, arquivos brutos num data lake **MinIO** (compatível com S3), armazenamento em **PostgreSQL** com arquitetura medalhão (bronze → prata → ouro), transformação e testes de qualidade com **dbt**, busca semântica com **pgvector** e embeddings calculados em CPU, e painel interativo em **Streamlit**. A CI no **GitHub Actions** roda lint, testes e o `dbt build` sobre amostras dos dados a cada pull request. Tudo sobe com Docker e usa apenas ferramentas open source.
 
 ## Arquitetura
 
@@ -15,27 +17,28 @@ Pipeline de dados de ponta a ponta sobre os dados abertos da CAPES (Plataforma S
  │  ingest_capes_teses ─────┘   ─────────────     ────────────────       │
  │  ───────────────────────     fontes_ausentes   gerar_embeddings       │
  │  descobrir_recursos          dbt_deps            └─► criar_indice     │
- │    └─► baixar_csv              └─► dbt_build                          │
+ │    └─► baixar_para_lake        └─► dbt_build                          │
  │          └─► carregar_bronze                                          │
  │                └─► validar_bronze                                     │
  │                                                                       │
  └────────┬───────────────────────────┬───────────────────┬──────────────┘
           ▼                           ▼                   ▼
-      data/raw/          PostgreSQL + pgvector (observatorio)
-    data/modelos/      bronze ─► prata ─► ouro      busca.teses_embeddings
-                                         │                   │
-                                         └─────────┬─────────┘
-                                                   ▼
-                                       Streamlit (painel, :8501)
+   MinIO (data lake)       PostgreSQL + pgvector (observatorio)
+   s3://datalake/raw/    bronze ─► prata ─► ouro      busca.teses_embeddings
+          │                 ▲                │                   │
+          └─────────────────┘                └─────────┬─────────┘
+                                                       ▼
+                                           Streamlit (painel, :8501)
 ```
 
-Cada fonte tem sua DAG de ingestão, que roda semanalmente. Quando uma delas termina com sucesso, publica o Dataset da sua tabela bronze, e isso dispara a `transform_dbt`, que reconstrói a prata e a ouro e roda os testes. Ao terminar, a `transform_dbt` publica o Dataset da `dim_teses`, que dispara a `embeddings_teses`: ela calcula os vetores dos trabalhos do último ano-base que ainda não têm vetor, para a busca semântica. O painel lê a camada ouro e os embeddings.
+Cada fonte tem sua DAG de ingestão, que roda semanalmente. Ela leva os CSVs da CAPES para a zona raw do data lake e, de lá, carrega a bronze. Quando uma delas termina com sucesso, publica o Dataset da sua tabela bronze, e isso dispara a `transform_dbt`, que reconstrói a prata e a ouro e roda os testes. Ao terminar, a `transform_dbt` publica o Dataset da `dim_teses`, que dispara a `embeddings_teses`: ela calcula os vetores dos trabalhos do último ano-base que ainda não têm vetor, para a busca semântica. O painel lê a camada ouro e os embeddings.
 
 ## Camadas
 
 | Camada | Schema | Conteúdo | Quem escreve |
 |---|---|---|---|
-| Bronze | `bronze` | CSVs da CAPES como vieram, tudo em texto, com colunas de linhagem | Airflow |
+| Raw | MinIO, `s3://datalake/raw/capes/` | Os CSVs da CAPES como foram publicados, um objeto por arquivo | Airflow |
+| Bronze | `bronze` | Os CSVs do lake em tabelas, tudo em texto, com colunas de linhagem | Airflow |
 | Prata | `prata` | `stg_capes__programas`, `stg_capes__discentes` e `stg_capes__teses`: dado tipado, com nomes legíveis e sem dados pessoais desnecessários | dbt |
 | Ouro | `ouro` | Dimensões e fatos prontos para o painel (tabela abaixo) | dbt |
 | Busca | `busca` | `teses_embeddings`: um vetor por trabalho, com índice HNSW | Airflow |
@@ -58,6 +61,8 @@ observatorio-pos-graduacao/
 │   ├── transform_dbt.py            # DAG que roda o dbt
 │   ├── embeddings_teses.py         # DAG da busca semântica
 │   ├── datasets.py                 # Datasets que ligam as DAGs
+│   ├── datalake.py                 # zona raw no MinIO (API S3)
+│   ├── carga_bronze.py             # carga lake → bronze, usada também na CI
 │   ├── capes_utils.py              # funções puras da ingestão (testadas)
 │   └── embeddings_utils.py         # funções puras da busca semântica (testadas)
 ├── dbt/
@@ -78,16 +83,20 @@ observatorio-pos-graduacao/
 │   └── Dockerfile
 ├── sql/init/                       # cria banco do Airflow, schemas e extensão pgvector
 ├── tests/                          # testes com pytest
+│   └── amostras/                   # amostras dos CSVs da CAPES usadas na CI
+├── scripts/                        # gera as amostras e as carrega fora do Airflow
+├── .github/workflows/ci.yml        # CI no GitHub Actions
 ├── docs/img/                       # capturas de tela do painel
 ├── Dockerfile                      # Airflow + dbt
 ├── docker-compose.yml
 ├── .env.example
-└── requirements-dev.txt
+├── ruff.toml                       # lint do Python
+└── requirements-dev.txt            # dependências dos testes fora do Docker
 ```
 
 ## Como rodar
 
-Pré-requisitos: Docker e Docker Compose, e uns 15 GB livres em disco. Os CSVs de 2021 a 2024 somam cerca de 2,7 GB (quase 2 GB só de teses), e o banco fica com algumas vezes isso.
+Pré-requisitos: Docker e Docker Compose, e uns 15 GB livres em disco. Os CSVs de 2021 a 2024 somam cerca de 2,7 GB no data lake (quase 2 GB só de teses), e o banco fica com algumas vezes isso.
 
 ```bash
 cp .env.example .env
@@ -119,6 +128,29 @@ O Postgres fica exposto no host na porta **5434**, para não conflitar com outro
 | Painel (Streamlit) | http://localhost:8501 |
 | Airflow | http://localhost:8080 |
 | PostgreSQL | `localhost:5434` |
+| MinIO (console) | http://localhost:9001 |
+| MinIO (API S3) | http://localhost:9000 |
+
+## Data lake (MinIO)
+
+Os CSVs baixados da CAPES ficam no bucket `datalake` do MinIO, um objeto por arquivo publicado:
+
+```
+datalake/raw/capes/
+├── programas/br_capes_colsucup_prog_2024_2025_12_01.csv
+├── discentes/br_capes_colsucup_discentes_2024_2025_12_01.csv
+└── teses/br_capes_btd_2024_2025_12_01.csv
+```
+
+Cada objeto guarda nos metadados a URL de origem e a data da coleta. Na bronze, a coluna `_arquivo_origem` aponta para o objeto de onde cada linha veio (`s3://datalake/raw/capes/...`).
+
+Para navegar no lake, abra o console em http://localhost:9001 com o usuário e a senha do `.env` (`MINIO_ROOT_USER` e `MINIO_ROOT_PASSWORD`). Pela linha de comando:
+
+```bash
+docker compose exec minio sh -c 'mc alias set lake http://localhost:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc ls --recursive lake/datalake'
+```
+
+As DAGs falam com o MinIO pela conexão `datalake` do Airflow, definida em `AIRFLOW_CONN_DATALAKE` no `docker-compose.yml`. Como só a API S3 é usada, trocar o MinIO por outro armazenamento compatível (ou pelo próprio S3) é mudar essa conexão.
 
 ## Painel
 
@@ -180,22 +212,49 @@ O `dbt build` roda 73 testes junto com os modelos. Se algum falhar, a `transform
 - **Ouro:** chave única em cada tabela, métricas dentro da faixa esperada e ligação das tabelas de discentes e teses com a `dim_programas` (todo programa precisa existir nela).
 - **`assert_ouro_total_igual_prata`**, **`assert_ouro_discentes_igual_prata`** e **`assert_ouro_teses_igual_prata`:** os totais por ano nas tabelas da ouro têm que bater com a prata.
 
-## Testes das funções Python
+## Testes e CI
+
+A cada pull request e a cada push na `main`, o GitHub Actions roda quatro jobs (`.github/workflows/ci.yml`):
+
+| Job | O que verifica |
+|---|---|
+| Lint (ruff) | Estilo e erros comuns no Python, com a configuração do `ruff.toml` |
+| Testes e DAGs | Testes com pytest e as DAGs carregadas no Airflow 2.10.5: sem erro de importação, as cinco DAGs presentes, as ingestões passando pelo lake e os Datasets ligando as DAGs |
+| docker compose | O `docker-compose.yml` é válido com o `.env.example` |
+| dbt e painel com amostras | Sobe Postgres com pgvector e MinIO, carrega as amostras de `tests/amostras` no lake e na bronze com o mesmo código da ingestão, roda o `dbt build` com os 73 testes e abre as seis páginas do painel |
+
+As amostras têm 30 programas em dois anos-base e os discentes e trabalhos desses programas no último ano, com o mesmo encoding e as mesmas colunas dos arquivos da CAPES. Dados pessoais foram trocados por valores fictícios. Para refazê-las, se a CAPES mudar o formato dos arquivos: `python scripts/gerar_amostras.py`.
+
+Para rodar os testes no host:
 
 ```bash
-pip install pandas pytest
-pytest tests/
+# venv separado do .venv do dbt: as dependências do Airflow e do dbt conflitam
+python3.11 -m venv .venv-testes
+.venv-testes/bin/pip install -r requirements-dev.txt \
+  --constraint https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt
+.venv-testes/bin/pytest tests/
+```
+
+Os testes que precisam de serviços são pulados quando eles não estão configurados. Com o compose no ar e a ouro construída, dá para rodar também a carga do lake e as páginas do painel, num ambiente com as dependências do painel (como no job da CI):
+
+```bash
+python3.11 -m venv .venv-painel
+.venv-painel/bin/pip install -r streamlit/requirements.txt boto3 pytest
+export DATALAKE_ENDPOINT=http://localhost:9000 DATALAKE_USUARIO=minio DATALAKE_SENHA=minio12345
+export POSTGRES_DSN="host=localhost port=5434 dbname=observatorio user=obs password=obs"
+export DATABASE_URL=postgresql+psycopg2://obs:obs@localhost:5434/observatorio
+.venv-painel/bin/pytest tests/test_carga_bronze.py tests/test_paginas.py
 ```
 
 ## Decisões técnicas
 
 - **Descoberta via API CKAN:** a DAG lista os CSVs do dataset em vez de ter URLs fixas, então anos novos publicados pela CAPES entram sem mudar código.
-- **Dynamic Task Mapping:** um download por arquivo, com retentativas independentes. No máximo dois ao mesmo tempo, porque o servidor da CAPES derruba conexões longas e não aceita retomar um download do meio. Cada arquivo é baixado para um `.part` e conferido com o `Content-Length` antes de ir para o destino, e arquivos já completos não são baixados de novo.
+- **Dynamic Task Mapping:** um download por arquivo, com retentativas independentes. No máximo dois ao mesmo tempo, porque o servidor da CAPES derruba conexões longas e não aceita retomar um download do meio. Arquivos que já estão no lake com o mesmo tamanho não são baixados de novo.
 - **Carga em streaming com `COPY`:** os CSVs de teses passam de 450 MB por ano e não caberiam na memória do container com pandas. Cada arquivo vai para o Postgres com `COPY`, passando por um leitor que converte para utf-8 e completa linhas truncadas com nulos (com aviso no log). Uma linha com campos a mais interrompe a carga, porque indica erro de leitura.
 - **Substituição em uma transação:** a tabela da bronze é recriada numa única transação; se um arquivo falhar, a versão anterior fica intacta.
 - **Uma DAG por fonte:** o fluxo de ingestão é comum (`ingestao_capes.py`), e cada fonte é uma DAG de poucas linhas com seu próprio Dataset.
 - **Bronze como texto:** todas as colunas entram como `text`, preservando o dado bruto; tipagem e limpeza ficam para a camada prata (dbt).
-- **Colunas de linhagem:** `_arquivo_origem` e `_carregado_em` permitem rastrear cada linha até a fonte.
+- **Colunas de linhagem:** `_arquivo_origem` (o objeto no lake) e `_carregado_em` permitem rastrear cada linha até a fonte.
 - **Validação após a carga:** a DAG falha se a contagem no banco divergir do que foi lido.
 - **Conceito "A":** cursos novos aprovados ainda sem nota vêm com conceito `A`. Na prata eles ficam com `conceito` nulo e `sem_avaliacao = true`, e não entram no conceito médio.
 - **Início dos cursos em texto:** `an_inicio_curso` vem como `2014/2019` (mestrado/doutorado), mas a ordem está invertida em parte dos registros. Por isso fica em texto, em vez de ser separado com uma regra que estaria errada nesses casos.
@@ -205,6 +264,17 @@ pytest tests/
 - **dbt num venv separado na imagem:** evita conflito de dependências com o Airflow.
 - **CSVs em cp1252:** os arquivos da CAPES que não estão em utf-8 vêm do Windows. Lidos como latin-1, as aspas curvas e os travessões dos títulos viravam caracteres de controle.
 - **`transform_dbt` com qualquer fonte:** ela roda depois de qualquer ingestão. Fontes que ainda não foram carregadas ficam fora do build, com tudo o que depende delas, para a primeira ingestão não falhar por falta de tabela.
+
+### Data lake e CI
+
+- **Zona raw no MinIO:** os CSVs saem do disco do Airflow e passam a ter um lugar próprio, versionável e acessível por qualquer ferramenta que fale S3. A bronze pode ser recarregada a partir do lake a qualquer momento, sem depender do portal da CAPES, que é instável.
+- **Download direto para o lake:** cada CSV vai da CAPES para o MinIO em partes, sem passar pelo disco. Se a conexão cair antes do fim, o envio é abortado e nada pela metade fica no lake.
+- **Leitura em streaming:** a carga da bronze lê só o começo de cada objeto para descobrir o encoding e as colunas, e depois passa o conteúdo ao `COPY` aos poucos, como antes fazia com o arquivo local.
+- **Fork do MinIO:** o MinIO parou de publicar imagens oficiais. O compose usa a do fork mantido pela comunidade (`pgsty/minio`), com a versão fixada. O código não depende de nada específico do MinIO.
+- **Carga fora do Airflow:** `carga_bronze.py` e `datalake.py` não importam o Airflow. A CI carrega as amostras com essas mesmas funções, então o caminho lake → bronze → dbt é testado a cada pull request.
+- **Amostras versionadas:** a CI não baixa nada da CAPES, então não falha quando o portal cai e roda em poucos minutos. As amostras guardam os bytes originais (cp1252), e o `.gitattributes` impede o git de converter as quebras de linha.
+- **dbt e Streamlit em ambientes separados:** as versões de protobuf pedidas por eles conflitam. Na imagem do Airflow o dbt já tinha venv próprio, e na CI é igual.
+- **Busca de teses fora da CI:** gerar os embeddings exigiria baixar o modelo a cada execução. Na CI, a página de busca abre e mostra o aviso de busca ainda não pronta.
 
 ### Discentes e teses
 
@@ -241,7 +311,17 @@ pytest tests/
 - [x] Etapa 2 — Modelos dbt (prata e ouro) com testes de qualidade
 - [x] Etapa 3 — Painel em Streamlit com indicadores por UF, área e ano
 - [x] Etapa 4 — Novas fontes (discentes, teses e dissertações) e busca semântica com embeddings
-- [ ] Etapa 5 — CI com GitHub Actions e MinIO como data lake
+- [x] Etapa 5 — CI com GitHub Actions e MinIO como data lake
+
+## Atualizando uma instalação anterior à etapa 5
+
+O compose ganhou o MinIO. Acrescente ao seu `.env` as variáveis novas do `.env.example` (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` e `DATALAKE_BUCKET`) e suba de novo:
+
+```bash
+docker compose up -d
+```
+
+A primeira ingestão de cada fonte baixa os CSVs de novo, agora para o lake. Depois disso, a pasta `data/raw` não é mais usada e pode ser apagada.
 
 ## Atualizando uma instalação anterior à etapa 4
 

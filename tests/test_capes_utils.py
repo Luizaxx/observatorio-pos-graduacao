@@ -35,7 +35,7 @@ def test_detectar_encoding(tmp_path):
     latin = tmp_path / "latin.csv"
     latin.write_bytes("NM_REGIAO\nNORDESTE;SÃO LUÍS\n".encode("latin-1"))
     utf8 = tmp_path / "utf8.csv"
-    utf8.write_bytes("NM_REGIAO\nNORDESTE;SÃO LUÍS\n".encode("utf-8"))
+    utf8.write_bytes("NM_REGIAO\nNORDESTE;SÃO LUÍS\n".encode())
     assert detectar_encoding(latin) == "cp1252"
     assert detectar_encoding(utf8) == "utf-8"
 
@@ -52,13 +52,13 @@ def test_abrir_csv_cp1252_le_aspas_curvas(tmp_path):
 def test_detectar_encoding_amostra_cortando_caractere(tmp_path):
     # "Ã" ocupa 2 bytes em utf-8; a amostra de 2 bytes corta no meio dele
     arquivo = tmp_path / "corte.csv"
-    arquivo.write_bytes("AÃ".encode("utf-8"))
+    arquivo.write_bytes("AÃ".encode())
     assert detectar_encoding(arquivo, amostra=2) == "utf-8"
 
 
 def test_ler_cabecalho_normaliza_e_ignora_bom(tmp_path):
     arquivo = tmp_path / "bom.csv"
-    arquivo.write_bytes("﻿AN_BASE;NM_ÁREA AVALIAÇÃO\n2024;EDUCAÇÃO\n".encode("utf-8"))
+    arquivo.write_bytes("﻿AN_BASE;NM_ÁREA AVALIAÇÃO\n2024;EDUCAÇÃO\n".encode())
     assert ler_cabecalho(arquivo) == (["an_base", "nm_area_avaliacao"], "utf-8")
 
 
@@ -82,7 +82,8 @@ def ler_tudo(leitor, tamanho):
 
 def test_leitor_copy_converte_para_utf8_e_pula_cabecalho(tmp_path):
     arquivo = tmp_path / "latin.csv"
-    arquivo.write_bytes('AN_BASE;NM_PRODUCAO\n2024;"EDUCAÇÃO; ""SAÚDE""\nE MAIS"\n'.encode("latin-1"))
+    conteudo = 'AN_BASE;NM_PRODUCAO\n2024;"EDUCAÇÃO; ""SAÚDE""\nE MAIS"\n'
+    arquivo.write_bytes(conteudo.encode("latin-1"))
     with abrir_csv(arquivo, "latin-1") as f:
         # blocos de 5 bytes forçam leituras que cortam linhas e caracteres
         saida = ler_tudo(LeitorCopy(f, 2, linhas_por_lote=1), 5)

@@ -45,7 +45,7 @@ sources:
           - name: ds_situacao_programa
             description: Situação do programa no ano-base (em funcionamento, desativado etc.).
           - name: _arquivo_origem
-            description: Nome do CSV de onde a linha veio.
+            description: Objeto do data lake de onde a linha veio (s3://<bucket>/raw/capes/...).
           - name: _carregado_em
             description: Momento da carga na bronze.
 
@@ -83,7 +83,7 @@ sources:
           - name: ds_tipo_nacionalidade_discente
             description: BRASILEIRO ou ESTRANGEIRO.
           - name: _arquivo_origem
-            description: Nome do CSV de onde a linha veio.
+            description: Objeto do data lake de onde a linha veio (s3://<bucket>/raw/capes/...).
           - name: _carregado_em
             description: Momento da carga na bronze.
 
@@ -116,6 +116,6 @@ sources:
           - name: cd_programa
             description: Código do programa na CAPES.
           - name: _arquivo_origem
-            description: Nome do CSV de onde a linha veio.
+            description: Objeto do data lake de onde a linha veio (s3://<bucket>/raw/capes/...).
           - name: _carregado_em
             description: Momento da carga na bronze.
