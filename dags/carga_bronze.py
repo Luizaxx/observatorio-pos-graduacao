@@ -13,7 +13,7 @@ tests/amostras) usam a mesma função.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from capes_utils import LeitorCopy, abrir_csv, cabecalho_da_amostra, sql_copy, uniao_colunas
 from datalake import abrir_objeto, ler_amostra, uri_s3
@@ -37,7 +37,7 @@ def carregar_bronze(conn, s3, bucket: str, chaves: list[str], tabela: str) -> in
             cur.execute(
                 f"CREATE TABLE {tabela} ({definicoes}, "
                 "_arquivo_origem text, _carregado_em timestamptz DEFAULT %s)",
-                (datetime.now(timezone.utc),),
+                (datetime.now(UTC),),
             )
             total = 0
             for chave in chaves:

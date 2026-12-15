@@ -25,11 +25,13 @@ def test_texto_para_embedding_ignora_partes_vazias():
 
 
 def test_texto_para_embedding_corta_resumos_longos():
-    assert len(texto_para_embedding("T", None, "A" * 50_000)) == len("passage: ") + LIMITE_CARACTERES
+    texto = texto_para_embedding("T", None, "A" * 50_000)
+    assert len(texto) == len("passage: ") + LIMITE_CARACTERES
 
 
 def test_texto_da_consulta():
-    assert texto_da_consulta("  Ensino de MATEMÁTICA\tpara surdos ") == "query: ensino de matemática para surdos"
+    consulta = texto_da_consulta("  Ensino de MATEMÁTICA\tpara surdos ")
+    assert consulta == "query: ensino de matemática para surdos"
 
 
 def test_identificador_modelo_inclui_versao_do_texto():

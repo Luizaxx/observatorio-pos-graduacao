@@ -1,6 +1,6 @@
 import io
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -18,14 +18,15 @@ from datalake import (  # noqa: E402
 
 
 def test_chave_raw_normaliza_nome_do_arquivo():
-    assert chave_raw("teses", "Catálogo de Teses 2024") == "raw/capes/teses/catalogo_de_teses_2024.csv"
+    chave = chave_raw("teses", "Catálogo de Teses 2024")
+    assert chave == "raw/capes/teses/catalogo_de_teses_2024.csv"
     assert uri_s3("datalake", "raw/capes/x.csv") == "s3://datalake/raw/capes/x.csv"
 
 
 def test_metadados_de_origem_so_ascii():
     meta = metadados_de_origem(
         "https://dadosabertos.capes.gov.br/arquivo de programação.csv",
-        datetime(2026, 12, 15, 10, 30, tzinfo=timezone.utc),
+        datetime(2026, 12, 15, 10, 30, tzinfo=UTC),
     )
     assert meta["origem"].isascii()
     assert meta["origem"].startswith("https://dadosabertos.capes.gov.br/arquivo%20de%20")
@@ -55,7 +56,7 @@ def test_abrir_csv_de_fluxo_binario_cp1252():
 
 
 def test_cabecalho_da_amostra_cortada_no_meio():
-    conteudo = "﻿AN_BASE;NM_ÁREA AVALIAÇÃO\n2024;EDUCAÇÃO\n".encode("utf-8")
+    conteudo = "﻿AN_BASE;NM_ÁREA AVALIAÇÃO\n2024;EDUCAÇÃO\n".encode()
     # a amostra termina no meio do "Ç", como um Range que corta um caractere
     amostra = conteudo[: conteudo.rindex("Ç".encode()) + 1]
     assert cabecalho_da_amostra(amostra) == (["an_base", "nm_area_avaliacao"], "utf-8")

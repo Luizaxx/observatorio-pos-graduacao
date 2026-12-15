@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pendulum
 import requests
@@ -111,7 +111,7 @@ def criar_dag_ingestao(
                     chave,
                     resp.raw,
                     tamanho,
-                    metadados_de_origem(recurso["url"], datetime.now(timezone.utc)),
+                    metadados_de_origem(recurso["url"], datetime.now(UTC)),
                 )
             log.info("Enviado %s (%.1f MB)", destino, enviados / 1e6)
             return chave

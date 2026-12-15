@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from db import consultar
-from graficos import AZUL, CINZA, FONTE, estilo, numero
+from graficos import AZUL, CINZA, FONTE, estilo
 from indicadores import INDICADORES, agregar, com_percentuais
 
 # Rampa sequencial de um só tom: do claro (menor valor) ao escuro (maior)

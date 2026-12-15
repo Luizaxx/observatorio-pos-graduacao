@@ -10,7 +10,7 @@ import io
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -27,9 +27,7 @@ pytestmark = pytest.mark.skipif(
 def s3_e_bucket():
     from datalake import cliente_s3
 
-    s3 = cliente_s3(
-        os.environ["DATALAKE_ENDPOINT"], os.environ["DATALAKE_USUARIO"], os.environ["DATALAKE_SENHA"]
-    )
+    s3 = cliente_s3(*(os.environ[v] for v in VARIAVEIS[:3]))
     bucket = f"teste-{uuid.uuid4().hex[:12]}"
     s3.create_bucket(Bucket=bucket)
     yield s3, bucket
@@ -55,7 +53,7 @@ def conn():
 def enviar(s3, bucket, chave, conteudo: bytes):
     from datalake import enviar_ao_lake, metadados_de_origem
 
-    meta = metadados_de_origem("https://exemplo/x.csv", datetime.now(timezone.utc))
+    meta = metadados_de_origem("https://exemplo/x.csv", datetime.now(UTC))
     return enviar_ao_lake(s3, bucket, chave, io.BytesIO(conteudo), len(conteudo), meta)
 
 
@@ -87,7 +85,7 @@ def test_carga_bronze_le_do_lake(s3_e_bucket, conn):
     enviar(s3, bucket, "raw/capes/x/ano_2023.csv",
            "AN_BASE;NM_TÍTULO\n2023;“SAÚDE”\n2023\n".encode("cp1252"))
     enviar(s3, bucket, "raw/capes/x/ano_2024.csv",
-           "﻿AN_BASE;NM_TÍTULO;DS_NOVA\n2024;EDUCAÇÃO;sim\n".encode("utf-8"))
+           "﻿AN_BASE;NM_TÍTULO;DS_NOVA\n2024;EDUCAÇÃO;sim\n".encode())
 
     tabela = f"{schema}.capes_x"
     total = carregar_bronze(
@@ -96,7 +94,10 @@ def test_carga_bronze_le_do_lake(s3_e_bucket, conn):
     assert total == 3
 
     with conexao.cursor() as cur:
-        cur.execute(f"SELECT an_base, nm_titulo, ds_nova, _arquivo_origem FROM {tabela} ORDER BY 1, 2 NULLS FIRST")
+        cur.execute(
+            f"SELECT an_base, nm_titulo, ds_nova, _arquivo_origem FROM {tabela} "
+            "ORDER BY 1, 2 NULLS FIRST"
+        )
         linhas = cur.fetchall()
     assert linhas == [
         ("2023", None, None, f"s3://{bucket}/raw/capes/x/ano_2023.csv"),

@@ -1,0 +1,16 @@
+# Lint do Python (DAGs, painel, testes e scripts). Roda na CI.
+line-length = 100
+target-version = "py311"
+
+[lint]
+# pycodestyle, pyflakes, isort, bugbear e pyupgrade
+select = ["E", "W", "F", "I", "B", "UP"]
+
+[lint.isort]
+# módulos do próprio projeto, importados direto das pastas dags/ e streamlit/
+known-first-party = [
+    "capes_utils", "carga_bronze", "datalake", "datasets", "embeddings_utils", "ingestao_capes",
+    "busca_semantica", "db", "graficos", "indicadores",
+]
+# a pasta streamlit/ do painel tem o mesmo nome do pacote
+known-third-party = ["streamlit"]

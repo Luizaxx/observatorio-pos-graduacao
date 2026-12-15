@@ -148,7 +148,8 @@ for t in resultado.itertuples():
         st.caption(
             f"{t.tipo_trabalho.capitalize()} ({t.grau_academico.lower()}) · {data} · "
             f"{t.nome_autor} · orientação de {t.nome_orientador}  \n"
-            f"{t.nome_programa} · {t.sigla_ies} ({t.uf}) · {nome(t.area_avaliacao or t.grande_area)}"
+            f"{t.nome_programa} · {t.sigla_ies} ({t.uf}) · "
+            f"{nome(t.area_avaliacao or t.grande_area)}"
         )
         resumo = t.resumo or "Resumo não informado."
         # trecho cortado no fim de uma palavra; o resto fica no expander

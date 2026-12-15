@@ -124,7 +124,7 @@ class LeitorCopy:
     def _proximo_lote(self) -> bytes:
         saida = io.StringIO()
         escritor = csv.writer(saida, delimiter=";", lineterminator="\n")
-        for _, linha in zip(range(self._linhas_por_lote), self._linhas):
+        for _, linha in zip(range(self._linhas_por_lote), self._linhas, strict=False):
             if len(linha) < self._n_colunas:
                 self.completadas.append(self._linhas.line_num)
                 linha += [""] * (self._n_colunas - len(linha))
