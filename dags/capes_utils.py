@@ -8,7 +8,7 @@ import io
 import re
 import unicodedata
 from pathlib import Path
-from typing import TextIO
+from typing import BinaryIO, TextIO
 
 
 def normalizar_coluna(nome: str) -> str:
@@ -35,14 +35,15 @@ def _byte_como_latin1(erro: UnicodeDecodeError) -> tuple[str, int]:
 codecs.register_error("capes_latin1", _byte_como_latin1)
 
 
-def detectar_encoding(caminho: Path, amostra: int = 4 << 20) -> str:
+TAMANHO_AMOSTRA = 4 << 20
+
+
+def encoding_da_amostra(bloco: bytes) -> str:
     """Olha o começo do arquivo: se for utf-8 válido, é utf-8; senão, cp1252.
 
     Os CSVs da CAPES que não são utf-8 vêm do Windows (cp1252), e não em latin-1:
     as aspas curvas e o travessão ficam nos bytes 0x80-0x9F, que no latin-1 são
     caracteres de controle."""
-    with open(caminho, "rb") as f:
-        bloco = f.read(amostra)
     # o corte da amostra pode cair no meio de um caractere de vários bytes
     try:
         bloco.decode("utf-8")
@@ -52,16 +53,31 @@ def detectar_encoding(caminho: Path, amostra: int = 4 << 20) -> str:
     return "utf-8"
 
 
-def ler_cabecalho(caminho: Path) -> tuple[list[str], str]:
-    """Colunas normalizadas e encoding de um CSV da CAPES, sem ler o arquivo todo."""
-    encoding = detectar_encoding(caminho)
-    with abrir_csv(caminho, encoding) as f:
+def detectar_encoding(caminho: Path, amostra: int = TAMANHO_AMOSTRA) -> str:
+    with open(caminho, "rb") as f:
+        return encoding_da_amostra(f.read(amostra))
+
+
+def cabecalho_da_amostra(bloco: bytes, nome: str = "CSV") -> tuple[list[str], str]:
+    """Colunas normalizadas e encoding de um CSV da CAPES a partir do começo do
+    arquivo, sem precisar dele inteiro (no data lake, só os primeiros MB são lidos)."""
+    encoding = encoding_da_amostra(bloco)
+    # a amostra pode terminar no meio de um caractere; o cabeçalho está nas
+    # primeiras linhas, então o que vem depois da última quebra de linha é descartado
+    if b"\n" in bloco:
+        bloco = bloco[: bloco.rindex(b"\n") + 1]
+    with abrir_csv(io.BytesIO(bloco), encoding) as f:
         cabecalho = next(csv.reader(f, delimiter=";"))
     colunas = [normalizar_coluna(c) for c in cabecalho]
     repetidas = {c for c in colunas if colunas.count(c) > 1}
     if repetidas:
-        raise ValueError(f"{caminho.name}: colunas repetidas após normalizar: {sorted(repetidas)}")
+        raise ValueError(f"{nome}: colunas repetidas após normalizar: {sorted(repetidas)}")
     return colunas, encoding
+
+
+def ler_cabecalho(caminho: Path) -> tuple[list[str], str]:
+    with open(caminho, "rb") as f:
+        return cabecalho_da_amostra(f.read(TAMANHO_AMOSTRA), caminho.name)
 
 
 def uniao_colunas(cabecalhos: list[list[str]]) -> list[str]:
@@ -73,12 +89,19 @@ def uniao_colunas(cabecalhos: list[list[str]]) -> list[str]:
     return list(vistas)
 
 
-def abrir_csv(caminho: Path, encoding: str) -> TextIO:
+def abrir_csv(fonte: Path | BinaryIO, encoding: str) -> TextIO:
+    """Abre um CSV da CAPES como texto, a partir de um caminho ou de um fluxo binário
+    (por exemplo, o corpo de um objeto do data lake)."""
     # utf-8-sig descarta o BOM, que de outro modo grudaria na primeira coluna;
     # newline="" deixa o módulo csv tratar quebras dentro de aspas
-    if encoding == "utf-8":
-        return open(caminho, encoding="utf-8-sig", newline="")
-    return open(caminho, encoding=encoding, errors="capes_latin1", newline="")
+    opcoes = (
+        {"encoding": "utf-8-sig"}
+        if encoding == "utf-8"
+        else {"encoding": encoding, "errors": "capes_latin1"}
+    )
+    if isinstance(fonte, (str, Path)):
+        return open(fonte, newline="", **opcoes)
+    return io.TextIOWrapper(fonte, newline="", **opcoes)
 
 
 class LeitorCopy:
