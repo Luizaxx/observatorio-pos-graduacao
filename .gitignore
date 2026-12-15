@@ -4,6 +4,8 @@ logs/
 __pycache__/
 *.pyc
 .venv/
+.venv-testes/
+.venv-painel/
 .DS_Store
 
 # dbt
