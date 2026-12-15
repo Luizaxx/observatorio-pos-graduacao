@@ -14,6 +14,11 @@ x-airflow-common: &airflow-common
     EMBEDDINGS_MODELO: ${EMBEDDINGS_MODELO:-intfloat/multilingual-e5-small}
     EMBEDDINGS_ANOS: ${EMBEDDINGS_ANOS:-1}
     EMBEDDINGS_CACHE: /opt/airflow/data/modelos
+    # data lake: conexão "datalake" usada pelas DAGs (S3Hook) para falar com o MinIO
+    DATALAKE_BUCKET: ${DATALAKE_BUCKET:-datalake}
+    AIRFLOW_CONN_DATALAKE: >-
+      {"conn_type": "aws", "login": "${MINIO_ROOT_USER}", "password": "${MINIO_ROOT_PASSWORD}",
+      "extra": {"endpoint_url": "http://minio:9000", "region_name": "us-east-1"}}
   volumes:
     - ./dags:/opt/airflow/dags
     - ./data:/opt/airflow/data
@@ -23,8 +28,46 @@ x-airflow-common: &airflow-common
   depends_on:
     postgres:
       condition: service_healthy
+    minio-init:
+      condition: service_completed_successfully
 
 services:
+  # Data lake compatível com S3. O MinIO deixou de publicar imagens oficiais;
+  # esta é a do fork mantido pela comunidade (Pigsty), com o mesmo servidor.
+  minio:
+    image: &minio-image pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "9000:9000"   # API S3
+      - "9001:9001"   # console web
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # cria o bucket do data lake; não faz nada se ele já existir
+  minio-init:
+    image: *minio-image
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mc alias set lake http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing "lake/$$DATALAKE_BUCKET"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      DATALAKE_BUCKET: ${DATALAKE_BUCKET:-datalake}
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+
   postgres:
     # Postgres 16 com a extensão pgvector, usada na busca semântica
     image: pgvector/pgvector:pg16
@@ -89,3 +132,4 @@ services:
 
 volumes:
   pgdata:
+  minio-data:
