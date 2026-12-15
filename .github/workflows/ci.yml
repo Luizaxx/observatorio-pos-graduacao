@@ -55,3 +55,77 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
       - run: docker compose config --quiet
+
+  dbt:
+    name: dbt e painel com amostras
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: obs
+          POSTGRES_PASSWORD: obs
+          POSTGRES_DB: observatorio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U obs -d observatorio"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATALAKE_ENDPOINT: http://localhost:9000
+      DATALAKE_USUARIO: minio
+      DATALAKE_SENHA: minio12345
+      DATALAKE_BUCKET: datalake
+      POSTGRES_DSN: host=localhost port=5432 dbname=observatorio user=obs password=obs
+      DATABASE_URL: postgresql+psycopg2://obs:obs@localhost:5432/observatorio
+      DBT_HOST: localhost
+      DBT_PORT: "5432"
+      POSTGRES_USER: obs
+      POSTGRES_PASSWORD: obs
+    steps:
+      - uses: actions/checkout@v4
+
+      # serviços do GitHub Actions não aceitam o comando do container, então o
+      # MinIO sobe com docker run (mesma imagem do docker-compose.yml)
+      - name: Sobe o MinIO
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER="$DATALAKE_USUARIO" -e MINIO_ROOT_PASSWORD="$DATALAKE_SENHA" \
+            pgsty/minio:RELEASE.2026-08-04T00-00-00Z server /data
+          for _ in $(seq 30); do
+            curl -fs http://localhost:9000/minio/health/live && exit 0
+            sleep 2
+          done
+          docker logs minio
+          exit 1
+
+      - name: Cria schemas e extensões (como o docker compose na primeira subida)
+        run: psql "$POSTGRES_DSN" -v ON_ERROR_STOP=1 -f sql/init/01_create_databases.sql
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            streamlit/requirements.txt
+            dbt/requirements.txt
+
+      # dbt num venv separado, como na imagem do Airflow: as dependências dele
+      # conflitam com as do Streamlit
+      - name: Instala dependências
+        run: |
+          pip install -r streamlit/requirements.txt boto3 pytest
+          python -m venv /tmp/dbt-venv
+          /tmp/dbt-venv/bin/pip install -r dbt/requirements.txt
+
+      - name: Carrega as amostras no lake e na bronze
+        run: python scripts/carregar_amostras.py
+
+      - name: dbt build (modelos e testes de qualidade)
+        working-directory: dbt
+        run: |
+          /tmp/dbt-venv/bin/dbt deps --profiles-dir .
+          /tmp/dbt-venv/bin/dbt build --profiles-dir .
+
+      - name: Testes de integração e páginas do painel
+        run: pytest -v tests/test_carga_bronze.py tests/test_paginas.py

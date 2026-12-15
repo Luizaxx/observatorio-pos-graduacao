@@ -3,7 +3,7 @@
 Roda quando as variáveis abaixo estão definidas (a CI define); senão é pulado:
 
     DATALAKE_ENDPOINT=http://localhost:9000 DATALAKE_USUARIO=minio DATALAKE_SENHA=minio12345
-    TESTE_POSTGRES_DSN="host=localhost port=5434 dbname=observatorio user=obs password=obs"
+    POSTGRES_DSN="host=localhost port=5434 dbname=observatorio user=obs password=obs"
 """
 
 import io
@@ -17,7 +17,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dags"))
 
-VARIAVEIS = ("DATALAKE_ENDPOINT", "DATALAKE_USUARIO", "DATALAKE_SENHA", "TESTE_POSTGRES_DSN")
+VARIAVEIS = ("DATALAKE_ENDPOINT", "DATALAKE_USUARIO", "DATALAKE_SENHA", "POSTGRES_DSN")
 pytestmark = pytest.mark.skipif(
     not all(os.getenv(v) for v in VARIAVEIS), reason="MinIO e Postgres não configurados"
 )
@@ -40,7 +40,7 @@ def s3_e_bucket():
 def conn():
     import psycopg2
 
-    conexao = psycopg2.connect(os.environ["TESTE_POSTGRES_DSN"])
+    conexao = psycopg2.connect(os.environ["POSTGRES_DSN"])
     schema = f"teste_{uuid.uuid4().hex[:12]}"
     yield conexao, schema
     conexao.rollback()
