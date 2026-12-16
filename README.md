@@ -341,3 +341,7 @@ A `embeddings_teses` cria a extensão `vector` e o schema `busca` se eles ainda 
 ## Fonte dos dados
 
 [Portal de Dados Abertos da CAPES](https://dadosabertos.capes.gov.br/) — Coleta de Dados da Plataforma Sucupira, licença aberta.
+
+## Licença
+
+O código é distribuído sob a [licença MIT](LICENSE). Os dados são da CAPES e seguem a licença do portal de origem.
