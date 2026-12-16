@@ -49,7 +49,7 @@ Cada fonte tem sua DAG de ingestão, que roda semanalmente. Ela leva os CSVs da 
 | Discentes | `fct_discentes_por_programa_ano` | Discentes, matriculados, ingressantes, titulados, desligados ou abandonos, estrangeiros, por nível, e tempo médio até a titulação no mestrado e no doutorado |
 | Teses e dissertações | `dim_teses` (catálogo pronto para a busca), `fct_teses_por_programa_ano` | Trabalhos defendidos por formato (tese, dissertação, outros), em inglês e média de páginas |
 
-As tabelas de programas por UF e por área têm as mesmas métricas. As de discentes e teses são por programa e trazem UF, região e área do programa, para o painel filtrar e reagregar como quiser. Médias vêm acompanhadas da quantidade que as pesa.
+As tabelas de programas por UF e por área têm as mesmas métricas. As de discentes e teses são por programa e instituição e trazem UF, região e área, para o painel filtrar e reagregar como quiser. Médias vêm acompanhadas da quantidade que as pesa.
 
 ## Estrutura
 
@@ -174,7 +174,11 @@ O painel tem seis páginas. Todas usam a coleta mais recente por padrão e os n�
 
 **Discentes:** filtros por ano-base, UF e grande área. Números do ano com a variação em relação ao anterior, evolução de matriculados, ingressantes e titulados, meses até a titulação no mestrado e no doutorado ao longo dos anos e por área, e comparação entre as UFs.
 
+![Discentes](docs/img/discentes.png)
+
 **Busca de teses:** busca semântica no catálogo de teses e dissertações do último ano-base. A pessoa descreve um tema com suas palavras ("inteligência artificial na agricultura") e o painel mostra os trabalhos de sentido mais próximo, mesmo sem as mesmas palavras, com título, grau, programa, instituição, trecho do resumo e link para a Plataforma Sucupira. Tem filtros por grande área, UF e grau e exportação em CSV.
+
+![Busca de teses](docs/img/busca-teses.png)
 
 O código do painel fica montado no container, então ele recarrega ao salvar um arquivo. Se uma mudança não aparecer, reinicie o serviço com `docker compose restart streamlit`.
 
@@ -206,7 +210,7 @@ E abra http://localhost:8081.
 
 ### Testes de qualidade
 
-O `dbt build` roda 73 testes junto com os modelos. Se algum falhar, a `transform_dbt` falha e os modelos seguintes não são atualizados.
+O `dbt build` roda 75 testes junto com os modelos. Se algum falhar, a `transform_dbt` falha e os modelos seguintes não são atualizados.
 
 - **Prata:** chave única (programa e ano-base; discente, curso e ano-base; trabalho), campos obrigatórios, valores aceitos para UF, região, modalidade, grau e situação, conceito entre 1 e 7 e tempo de titulação só para titulados.
 - **Ouro:** chave única em cada tabela, métricas dentro da faixa esperada e ligação das tabelas de discentes e teses com a `dim_programas` (todo programa precisa existir nela).
@@ -221,7 +225,7 @@ A cada pull request e a cada push na `main`, o GitHub Actions roda quatro jobs (
 | Lint (ruff) | Estilo e erros comuns no Python, com a configuração do `ruff.toml` |
 | Testes e DAGs | Testes com pytest e as DAGs carregadas no Airflow 2.10.5: sem erro de importação, as cinco DAGs presentes, as ingestões passando pelo lake e os Datasets ligando as DAGs |
 | docker compose | O `docker-compose.yml` é válido com o `.env.example` |
-| dbt e painel com amostras | Sobe Postgres com pgvector e MinIO, carrega as amostras de `tests/amostras` no lake e na bronze com o mesmo código da ingestão, roda o `dbt build` com os 73 testes e abre as seis páginas do painel |
+| dbt e painel com amostras | Sobe Postgres com pgvector e MinIO, carrega as amostras de `tests/amostras` no lake e na bronze com o mesmo código da ingestão, roda o `dbt build` com os 75 testes e abre as seis páginas do painel |
 
 As amostras têm 30 programas em dois anos-base e os discentes e trabalhos desses programas no último ano, com o mesmo encoding e as mesmas colunas dos arquivos da CAPES. Dados pessoais foram trocados por valores fictícios. Para refazê-las, se a CAPES mudar o formato dos arquivos: `python scripts/gerar_amostras.py`.
 
@@ -282,7 +286,7 @@ export DATABASE_URL=postgresql+psycopg2://obs:obs@localhost:5434/observatorio
 - **Vínculo, não pessoa:** cada linha de discentes é um vínculo com um curso no ano. Quem se titula no mestrado e entra no doutorado no mesmo ano conta nos dois, como na CAPES.
 - **Tempo de titulação:** vem zero para quem não se titulou e, em poucos titulados por ano, por falha de registro. Nos dois casos fica nulo, para não puxar a média para baixo.
 - **Área das teses:** o catálogo traz o nome da área de avaliação, mas não o código. O código vem do programa no mesmo ano-base, para as teses usarem a mesma série de áreas que programas e discentes.
-- **Fatos por programa:** discentes e teses são agregados por programa e ano-base, com UF, região e área do programa nas colunas. Assim o painel cruza UF e grande área ao mesmo tempo, o que tabelas separadas por UF e por área não permitiriam.
+- **Fatos por programa e instituição:** discentes e teses são agregados por programa, instituição e ano-base, com UF, região e área nas colunas. Assim o painel cruza UF e grande área ao mesmo tempo, o que tabelas separadas por UF e por área não permitiriam. A instituição entra no grão por causa dos programas em rede nacional (PROFMAT, PROFLETRAS e outros), que têm discentes em dezenas de instituições de UFs diferentes; agrupados só por programa, eles iam todos para uma UF só. Os testes comparam os totais por ano e UF com a prata para pegar esse tipo de erro.
 - **Outros formatos:** nos mestrados profissionais o trabalho de conclusão pode ser um produto, um material didático, um software etc. Eles ficam na base, separados de teses e dissertações.
 
 ### Busca semântica

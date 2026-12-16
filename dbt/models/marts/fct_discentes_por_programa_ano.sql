@@ -16,20 +16,24 @@ nome_atual_area as (
 
 )
 
--- Os atributos do programa se repetem em todas as linhas de um mesmo programa
--- e ano; o min() só os carrega para o agrupamento por programa.
+-- Uma linha por programa, instituição e ano. Programas em rede nacional
+-- (PROFMAT, PROFLETRAS, PROFNIT...) têm discentes em dezenas de instituições
+-- associadas, cada uma na sua UF: agrupar só por programa somava todos numa UF
+-- só. Dentro de programa e instituição os demais atributos não variam; o min()
+-- só os carrega para o agrupamento.
 select
     d.ano_base,
     d.codigo_programa,
+    d.codigo_ies_capes,
+    d.sigla_ies,
+    d.regiao,
+    d.uf,
     min(d.nome_programa)        as nome_programa,
-    min(d.sigla_ies)            as sigla_ies,
     min(d.modalidade)           as modalidade,
-    min(d.regiao)               as regiao,
-    min(d.uf)                   as uf,
     min(d.grande_area)          as grande_area,
     min(d.codigo_area_avaliacao) as codigo_area_avaliacao,
     min(n.area_avaliacao)       as area_avaliacao,
 {{ metricas_discentes() }}
 from discentes d
 join nome_atual_area n using (codigo_area_avaliacao)
-group by 1, 2
+group by 1, 2, 3, 4, 5, 6

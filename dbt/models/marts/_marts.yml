@@ -111,13 +111,14 @@ models:
 
   - name: fct_discentes_por_programa_ano
     description: >
-      Indicadores de discentes por programa e ano-base. Traz UF, região e área do
-      programa para o painel filtrar e reagregar; a área de avaliação usa o nome
-      mais recente.
+      Indicadores de discentes por programa, instituição e ano-base. Programas em
+      rede nacional aparecem uma vez por instituição associada, cada uma com a sua
+      UF. Traz UF, região e área para o painel filtrar e reagregar; a área de
+      avaliação usa o nome mais recente.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
-            combination_of_columns: [ano_base, codigo_programa]
+            combination_of_columns: [ano_base, codigo_programa, codigo_ies_capes]
     columns:
       - name: ano_base
         description: Ano-base da coleta.
@@ -131,6 +132,10 @@ models:
               arguments:
                 to: ref('dim_programas')
                 field: codigo_programa
+      - name: codigo_ies_capes
+        description: Código CAPES da instituição onde os discentes estão vinculados.
+        data_tests:
+          - not_null
       - name: nome_programa
         description: Nome do programa.
       - name: sigla_ies
@@ -138,9 +143,9 @@ models:
       - name: modalidade
         description: ACADÊMICO ou PROFISSIONAL.
       - name: regiao
-        description: Região do programa.
+        description: Região da instituição.
       - name: uf
-        description: Sigla da UF do programa.
+        description: Sigla da UF da instituição. Num programa em rede, cada instituição associada traz a sua.
       - name: grande_area
         description: Grande área do conhecimento do programa.
       - name: codigo_area_avaliacao
@@ -222,12 +227,13 @@ models:
 
   - name: fct_teses_por_programa_ano
     description: >
-      Trabalhos de conclusão defendidos por programa e ano-base, com UF, região e
-      área do programa para o painel filtrar e reagregar.
+      Trabalhos de conclusão defendidos por programa, instituição e ano-base.
+      Programas em rede nacional aparecem uma vez por instituição associada, cada
+      uma com a sua UF. Traz UF, região e área para o painel filtrar e reagregar.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
-            combination_of_columns: [ano_base, codigo_programa]
+            combination_of_columns: [ano_base, codigo_programa, codigo_ies_capes]
     columns:
       - name: ano_base
         description: Ano-base da coleta.
@@ -241,6 +247,10 @@ models:
               arguments:
                 to: ref('dim_programas')
                 field: codigo_programa
+      - name: codigo_ies_capes
+        description: Código CAPES da instituição onde o trabalho foi defendido.
+        data_tests:
+          - not_null
       - name: nome_programa
         description: Nome do programa.
       - name: sigla_ies
@@ -248,7 +258,7 @@ models:
       - name: regiao
         description: Região da instituição.
       - name: uf
-        description: Sigla da UF da instituição.
+        description: Sigla da UF da instituição. Num programa em rede, cada instituição associada traz a sua.
       - name: grande_area
         description: Grande área do conhecimento.
       - name: codigo_area_avaliacao
