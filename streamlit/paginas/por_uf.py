@@ -5,6 +5,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from ajuda import AJUDA, coluna_numero, coluna_texto
 from db import consultar
 from graficos import AZUL, CINZA, FONTE, estilo
 from indicadores import INDICADORES, agregar, com_percentuais
@@ -30,9 +31,10 @@ st.caption("Compare os estados em um ano-base e acompanhe a evolução de cada u
 
 anos = sorted(dados["ano_base"].unique(), reverse=True)
 f1, f2, _ = st.columns([1, 2, 3])
-ano = f1.selectbox("Ano-base", anos)
+ano = f1.selectbox("Ano-base", anos, help=AJUDA["ano_base"])
 indicador = f2.selectbox(
-    "Indicador", list(INDICADORES), format_func=lambda c: INDICADORES[c][0]
+    "Indicador", list(INDICADORES), format_func=lambda c: INDICADORES[c][0],
+    help=AJUDA["indicador"],
 )
 rotulo, casas, sufixo = INDICADORES[indicador]
 formato = f",.{casas}f"
@@ -45,7 +47,7 @@ st.divider()
 esq, dir_ = st.columns([3, 2], gap="large")
 
 with esq:
-    st.subheader(f"{rotulo} em {ano}")
+    st.subheader(f"{rotulo} em {ano}", help=AJUDA[indicador])
     fig = go.Figure(
         go.Choropleth(
             geojson=malha_ufs(),
@@ -102,14 +104,14 @@ with st.expander(f"Ver todos os indicadores das UFs em {ano}"):
         hide_index=True,
         use_container_width=True,
         column_config={
-            "uf": "UF",
-            "regiao": "Região",
-            "programas_avaliados": st.column_config.NumberColumn("Avaliados"),
-            "total_programas": st.column_config.NumberColumn("Programas"),
-            "conceito_medio": st.column_config.NumberColumn("Conceito médio", format="%.2f"),
-            "pct_doutorado": st.column_config.NumberColumn("% com doutorado", format="%.1f"),
-            "pct_nota_6_7": st.column_config.NumberColumn("% nota 6 ou 7", format="%.1f"),
-            "pct_profissionais": st.column_config.NumberColumn("% profissionais", format="%.1f"),
+            "uf": coluna_texto("uf", "UF"),
+            "regiao": coluna_texto("regiao", "Região"),
+            "programas_avaliados": coluna_numero("programas_avaliados", "Avaliados"),
+            "total_programas": coluna_numero("total_programas", "Programas"),
+            "conceito_medio": coluna_numero("conceito_medio", "Conceito médio", 2),
+            "pct_doutorado": coluna_numero("pct_doutorado", "% com doutorado", 1),
+            "pct_nota_6_7": coluna_numero("pct_nota_6_7", "% nota 6 ou 7", 1),
+            "pct_profissionais": coluna_numero("pct_profissionais", "% profissionais", 1),
         },
     )
 
@@ -117,7 +119,7 @@ st.divider()
 
 st.subheader("Evolução de uma UF")
 ufs = sorted(dados["uf"].unique())
-uf = st.columns([1, 5])[0].selectbox("UF", ufs, index=ufs.index("SP"))
+uf = st.columns([1, 5])[0].selectbox("UF", ufs, index=ufs.index("SP"), help=AJUDA["uf"])
 serie = dados[dados["uf"] == uf]
 
 fig = go.Figure(

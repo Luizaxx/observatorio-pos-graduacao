@@ -1,6 +1,7 @@
 import pandas as pd
 import streamlit as st
 
+from ajuda import AJUDA
 from busca_semantica import ANOS, vetor_da_consulta
 from db import consultar, consultar_semelhantes
 from graficos import FONTE, nome, numero
@@ -69,17 +70,23 @@ filtros_disponiveis = consultar(
 )
 
 consulta = st.text_input(
-    "Tema", placeholder="Ex.: " + "; ".join(EXEMPLOS), max_chars=300
+    "Tema", placeholder="Ex.: " + "; ".join(EXEMPLOS), max_chars=300,
+    help=AJUDA["busca_tema"],
 )
 
 f1, f2, f3, f4 = st.columns([3, 2, 3, 1])
 grandes_areas = f1.multiselect(
     "Grande área", sorted(filtros_disponiveis["grande_area"].unique()),
-    format_func=nome, placeholder="Todas",
+    format_func=nome, placeholder="Todas", help=AJUDA["grande_area"],
 )
-ufs = f2.multiselect("UF", sorted(filtros_disponiveis["uf"].unique()), placeholder="Todas")
-graus = f3.multiselect("Grau", GRAUS, format_func=str.capitalize, placeholder="Todos")
-limite = f4.selectbox("Resultados", [10, 25, 50, 100], index=1)
+ufs = f2.multiselect(
+    "UF", sorted(filtros_disponiveis["uf"].unique()), placeholder="Todas",
+    help="Estado da instituição onde o trabalho foi defendido.",
+)
+graus = f3.multiselect(
+    "Grau", GRAUS, format_func=str.capitalize, placeholder="Todos", help=AJUDA["grau_trabalho"]
+)
+limite = f4.selectbox("Resultados", [10, 25, 50, 100], index=1, help=AJUDA["resultados"])
 
 if not consulta.strip():
     st.stop()

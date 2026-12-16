@@ -154,7 +154,7 @@ As DAGs falam com o MinIO pela conexão `datalake` do Airflow, definida em `AIRF
 
 ## Painel
 
-O painel tem seis páginas. Todas usam a coleta mais recente por padrão e os números seguem o padrão brasileiro (4.635 / 4,38).
+O painel tem seis páginas. Todas usam a coleta mais recente por padrão e os números seguem o padrão brasileiro (4.635 / 4,38). Indicadores, filtros e colunas das tabelas têm um ícone **?** com a definição de cada um; os textos ficam todos em `streamlit/ajuda.py`, para a mesma coisa ser explicada do mesmo jeito em todas as páginas.
 
 **Visão geral:** números do último ano-base com a variação em relação ao anterior (programas, conceito médio, % com doutorado e % com nota 6 ou 7), evolução do total de programas e distribuição por região.
 

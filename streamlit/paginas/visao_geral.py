@@ -1,6 +1,7 @@
 import plotly.graph_objects as go
 import streamlit as st
 
+from ajuda import AJUDA, coluna_numero
 from db import consultar
 from graficos import AZUL, FONTE, estilo, numero
 
@@ -41,15 +42,15 @@ st.caption(
 )
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Programas", numero(atual["total"]), variacao("total"))
+c1.metric("Programas", numero(atual["total"]), variacao("total"), help=AJUDA["total_programas"])
 c2.metric("Conceito médio", numero(atual["conceito_medio"], 2),
           variacao("conceito_medio", 2),
-          help="Média da nota CAPES (1 a 7) entre os programas avaliados.")
+          help=AJUDA["conceito_medio"])
 c3.metric("Com doutorado", numero(atual["pct_doutorado"], 1) + "%",
-          variacao("pct_doutorado", 1, " p.p."))
+          variacao("pct_doutorado", 1, " p.p."), help=AJUDA["pct_doutorado"])
 c4.metric("Nota 6 ou 7", numero(atual["pct_nota_6_7"], 1) + "%",
           variacao("pct_nota_6_7", 1, " p.p."),
-          help="Percentual de programas avaliados com nível de excelência internacional.")
+          help=AJUDA["pct_nota_6_7"])
 
 st.divider()
 
@@ -72,7 +73,7 @@ with esq:
     st.plotly_chart(estilo(fig), use_container_width=True)
 
 with dir_:
-    st.subheader(f"Programas por região em {ano}")
+    st.subheader(f"Programas por região em {ano}", help=AJUDA["regiao"])
     por_regiao = consultar(
         """
         select regiao, sum(total_programas) as total
@@ -108,11 +109,13 @@ with st.expander("Ver dados por ano"):
         hide_index=True,
         use_container_width=True,
         column_config={
-            "ano_base": st.column_config.NumberColumn("Ano-base", format="%d"),
-            "total": st.column_config.NumberColumn("Programas"),
-            "conceito_medio": st.column_config.NumberColumn("Conceito médio", format="%.2f"),
-            "pct_doutorado": st.column_config.NumberColumn("% com doutorado", format="%.1f"),
-            "pct_nota_6_7": st.column_config.NumberColumn("% nota 6 ou 7", format="%.1f"),
+            "ano_base": st.column_config.NumberColumn(
+                "Ano-base", format="%d", help=AJUDA["ano_base"]
+            ),
+            "total": coluna_numero("total_programas", "Programas"),
+            "conceito_medio": coluna_numero("conceito_medio", "Conceito médio", 2),
+            "pct_doutorado": coluna_numero("pct_doutorado", "% com doutorado", 1),
+            "pct_nota_6_7": coluna_numero("pct_nota_6_7", "% nota 6 ou 7", 1),
         },
     )
 
