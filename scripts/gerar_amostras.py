@@ -46,15 +46,29 @@ N_PROGRAMAS = 30
 DISCENTES_POR_SITUACAO = 4  # por programa e situação
 TRABALHOS_POR_GRAU = 2  # por programa e grau
 
+# Um programa em rede nacional (PROFMAT), com discentes e trabalhos em várias
+# instituições de UFs diferentes. Sem ele, a CI não pegaria um modelo que some
+# a rede inteira numa UF só (os testes da ouro comparam os totais por UF).
+PROGRAMA_EM_REDE = "31075010001P2"
+UFS_DA_REDE = 3  # quantas UFs da rede entram na amostra
+
 # Nas amostras de discentes, dados pessoais são trocados por valores fictícios.
 # A prata não usa essas colunas, mas elas existem nos CSVs da CAPES.
 PESSOAIS = ("nm_discente", "nr_documento", "tp_documento", "an_nascimento", "nm_orientador")
 
 
-def recursos(conjunto: str) -> list[dict]:
+def recursos(conjunto: str, tentativas: int = 6) -> list[dict]:
     url = f"{CKAN_API}/package_show?" + urllib.parse.urlencode({"id": CONJUNTOS[conjunto]})
-    with urllib.request.urlopen(url, timeout=120) as resp:
-        csvs = filtrar_csvs(json.load(resp)["result"]["resources"])
+    for tentativa in range(1, tentativas + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as resp:
+                csvs = filtrar_csvs(json.load(resp)["result"]["resources"])
+            break
+        except (OSError, http.client.HTTPException) as erro:
+            if tentativa == tentativas:
+                raise
+            print(f"  API da CAPES falhou ({erro!r}); tentando de novo", file=sys.stderr)
+            time.sleep(10 * tentativa)
     # o ano-base está no nome do arquivo; ordena do mais antigo para o mais recente
     return sorted(csvs, key=lambda r: normalizar_coluna(r["nome"]))
 
@@ -106,6 +120,9 @@ def amostra_programas() -> set[str]:
     ordenados = sorted(em_todos)
     passo = len(ordenados) / N_PROGRAMAS
     escolhidos = {ordenados[int(i * passo)] for i in range(N_PROGRAMAS)}
+    if PROGRAMA_EM_REDE not in em_todos:
+        raise SystemExit(f"programa em rede {PROGRAMA_EM_REDE} não está nos dois anos-base")
+    escolhidos.add(PROGRAMA_EM_REDE)
 
     for recurso, cabecalho, encoding, linhas, col in lidos:
         gravar("programas", recurso["nome"], cabecalho, encoding,
@@ -114,19 +131,29 @@ def amostra_programas() -> set[str]:
 
 
 def amostra_por_programa(conjunto: str, programas: set[str], col_programa: str,
-                         col_grupo: str, por_grupo: int) -> None:
+                         col_grupo: str, col_uf: str, por_grupo: int) -> None:
     recurso = recursos(conjunto)[-1]
 
     def selecionar(cabecalho, encoding, leitor):
         colunas = [normalizar_coluna(c) for c in cabecalho]
         i_prog, i_grupo = colunas.index(col_programa), colunas.index(col_grupo)
+        i_uf = colunas.index(col_uf)
         pessoais = [i for i, c in enumerate(colunas) if c.startswith(PESSOAIS)]
         contagem: Counter = Counter()
+        ufs_da_rede: list[str] = []
         escolhidas = []
         for linha in leitor:
-            if len(linha) <= max(i_prog, i_grupo) or linha[i_prog] not in programas:
+            if len(linha) <= max(i_prog, i_grupo, i_uf) or linha[i_prog] not in programas:
                 continue
             grupo = (linha[i_prog], linha[i_grupo])
+            if linha[i_prog] == PROGRAMA_EM_REDE:
+                # na rede, a amostra vai por UF: as primeiras UFS_DA_REDE que aparecem
+                uf = linha[i_uf]
+                if uf not in ufs_da_rede:
+                    if len(ufs_da_rede) >= UFS_DA_REDE:
+                        continue
+                    ufs_da_rede.append(uf)
+                grupo = (*grupo, uf)
             if contagem[grupo] >= por_grupo:
                 continue
             contagem[grupo] += 1
@@ -144,10 +171,10 @@ def main() -> None:
     programas = amostra_programas()
     print("discentes")
     amostra_por_programa("discentes", programas, "cd_programa_ies",
-                         "nm_situacao_discente", DISCENTES_POR_SITUACAO)
+                         "nm_situacao_discente", "sg_uf_programa", DISCENTES_POR_SITUACAO)
     print("teses")
     amostra_por_programa("teses", programas, "cd_programa",
-                         "nm_grau_academico", TRABALHOS_POR_GRAU)
+                         "nm_grau_academico", "sg_uf_ies", TRABALHOS_POR_GRAU)
 
 
 if __name__ == "__main__":
