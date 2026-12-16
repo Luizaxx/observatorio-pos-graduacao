@@ -10,7 +10,7 @@ select = ["E", "W", "F", "I", "B", "UP"]
 # módulos do próprio projeto, importados direto das pastas dags/ e streamlit/
 known-first-party = [
     "capes_utils", "carga_bronze", "datalake", "datasets", "embeddings_utils", "ingestao_capes",
-    "busca_semantica", "db", "graficos", "indicadores",
+    "ajuda", "busca_semantica", "db", "graficos", "indicadores",
 ]
 # a pasta streamlit/ do painel tem o mesmo nome do pacote
 known-third-party = ["streamlit"]

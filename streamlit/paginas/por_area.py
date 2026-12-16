@@ -2,6 +2,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from ajuda import AJUDA, coluna_numero, coluna_texto
 from db import consultar
 from graficos import AZUL, CINZA, FONTE, estilo, nome
 from indicadores import INDICADORES, agregar, com_percentuais
@@ -51,12 +52,12 @@ st.caption(
 anos = sorted(dados["ano_base"].unique(), reverse=True)
 grandes_areas = sorted(dados["grande_area"].unique(), key=str.lower)
 f1, f2, _ = st.columns([1, 2, 3])
-ano = f1.selectbox("Ano-base", anos)
-grande_area = f2.selectbox("Grande área", grandes_areas)
+ano = f1.selectbox("Ano-base", anos, help=AJUDA["ano_base"])
+grande_area = f2.selectbox("Grande área", grandes_areas, help=AJUDA["grande_area"])
 
 st.divider()
 
-st.subheader(f"Grandes áreas em {ano}")
+st.subheader(f"Grandes áreas em {ano}", help=AJUDA["grande_area"])
 st.caption(f"{grande_area} em destaque.")
 do_ano = por_grande_area[por_grande_area["ano_base"] == ano]
 
@@ -68,7 +69,7 @@ for coluna, col, formato in [
     ordenado = do_ano.sort_values(coluna)
     cores = [AZUL if g == grande_area else AZUL_CLARO for g in ordenado["grande_area"]]
     with col:
-        st.markdown(f"**{INDICADORES[coluna][0]}**")
+        st.markdown(f"**{INDICADORES[coluna][0]}**", help=AJUDA[coluna])
         st.plotly_chart(
             barras(ordenado, coluna, "grande_area", cores, formato),
             use_container_width=True,
@@ -76,9 +77,10 @@ for coluna, col, formato in [
 
 st.divider()
 
-st.subheader(f"Áreas de avaliação em {grande_area}")
+st.subheader(f"Áreas de avaliação em {grande_area}", help=AJUDA["area_avaliacao"])
 indicador = st.columns([2, 4])[0].selectbox(
-    "Indicador", list(INDICADORES), format_func=lambda c: INDICADORES[c][0]
+    "Indicador", list(INDICADORES), format_func=lambda c: INDICADORES[c][0],
+    help=AJUDA["indicador"],
 )
 rotulo, casas, sufixo = INDICADORES[indicador]
 formato = f",.{casas}f"
@@ -108,13 +110,13 @@ with st.expander(f"Ver todos os indicadores das áreas em {ano}"):
         hide_index=True,
         use_container_width=True,
         column_config={
-            "area_avaliacao": "Área de avaliação",
-            "programas_avaliados": st.column_config.NumberColumn("Avaliados"),
-            "total_programas": st.column_config.NumberColumn("Programas"),
-            "conceito_medio": st.column_config.NumberColumn("Conceito médio", format="%.2f"),
-            "pct_doutorado": st.column_config.NumberColumn("% com doutorado", format="%.1f"),
-            "pct_nota_6_7": st.column_config.NumberColumn("% nota 6 ou 7", format="%.1f"),
-            "pct_profissionais": st.column_config.NumberColumn("% profissionais", format="%.1f"),
+            "area_avaliacao": coluna_texto("area_avaliacao", "Área de avaliação"),
+            "programas_avaliados": coluna_numero("programas_avaliados", "Avaliados"),
+            "total_programas": coluna_numero("total_programas", "Programas"),
+            "conceito_medio": coluna_numero("conceito_medio", "Conceito médio", 2),
+            "pct_doutorado": coluna_numero("pct_doutorado", "% com doutorado", 1),
+            "pct_nota_6_7": coluna_numero("pct_nota_6_7", "% nota 6 ou 7", 1),
+            "pct_profissionais": coluna_numero("pct_profissionais", "% profissionais", 1),
         },
     )
 
@@ -122,7 +124,9 @@ st.divider()
 
 st.subheader("Evolução de uma área")
 nomes_areas = sorted(areas["area_avaliacao"], key=str.lower)
-area = st.columns([2, 4])[0].selectbox("Área de avaliação", nomes_areas)
+area = st.columns([2, 4])[0].selectbox(
+    "Área de avaliação", nomes_areas, help=AJUDA["area_avaliacao"]
+)
 serie = dados[(dados["grande_area"] == grande_area) & (dados["area_avaliacao"] == area)]
 serie_grande_area = por_grande_area[por_grande_area["grande_area"] == grande_area]
 

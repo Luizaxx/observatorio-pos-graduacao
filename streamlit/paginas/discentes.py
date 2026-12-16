@@ -2,6 +2,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from ajuda import AJUDA, coluna_numero, coluna_texto
 from db import consultar
 from graficos import AZUL, CINZA, FONTE, estilo, nome, numero
 from indicadores import (
@@ -19,6 +20,12 @@ dados = consultar("select * from ouro.fct_discentes_por_programa_ano order by an
 dados["grande_area"] = dados["grande_area"].map(nome)
 dados["area_avaliacao"] = dados["area_avaliacao"].map(nome)
 
+
+def ajuda(coluna: str) -> str:
+    # aqui o % no doutorado é de discentes, não de programas como nas outras páginas
+    return AJUDA["pct_doutorado_discentes" if coluna == "pct_doutorado" else coluna]
+
+
 st.title("Discentes")
 st.caption(
     "Estudantes de mestrado e doutorado no Brasil. Cada vínculo com um curso conta "
@@ -27,10 +34,13 @@ st.caption(
 
 anos = sorted(dados["ano_base"].unique(), reverse=True)
 f1, f2, f3 = st.columns([1, 2, 3])
-ano = f1.selectbox("Ano-base", anos)
-ufs = f2.multiselect("UF", sorted(dados["uf"].unique()), placeholder="Todas")
+ano = f1.selectbox("Ano-base", anos, help=AJUDA["ano_base"])
+ufs = f2.multiselect(
+    "UF", sorted(dados["uf"].unique()), placeholder="Todas", help=AJUDA["uf_rede"]
+)
 grandes_areas = f3.multiselect(
-    "Grande área", sorted(dados["grande_area"].unique(), key=str.lower), placeholder="Todas"
+    "Grande área", sorted(dados["grande_area"].unique(), key=str.lower), placeholder="Todas",
+    help=AJUDA["grande_area"],
 )
 
 filtro = pd.Series(True, index=dados.index)
@@ -66,15 +76,16 @@ st.divider()
 st.caption(f"Ano-base {ano}" + (f", comparado com {ano - 1}." if anterior is not None else "."))
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Matriculados", valor("matriculados"), variacao("matriculados"),
-          help="Discentes com situação MATRICULADO no fim do ano-base.")
-c2.metric("Ingressantes", valor("ingressantes"), variacao("ingressantes"))
-c3.metric("Titulados", valor("titulados"), variacao("titulados"))
+          help=AJUDA["matriculados"])
+c2.metric("Ingressantes", valor("ingressantes"), variacao("ingressantes"),
+          help=AJUDA["ingressantes"])
+c3.metric("Titulados", valor("titulados"), variacao("titulados"), help=AJUDA["titulados"])
 c4.metric("Meses até titular no mestrado", valor("meses_medios_titulacao_mestrado", 1),
           variacao("meses_medios_titulacao_mestrado", 1), delta_color="inverse",
-          help="Tempo médio entre a matrícula e a titulação.")
+          help=AJUDA["meses_medios_titulacao_mestrado"])
 c5.metric("Meses até titular no doutorado", valor("meses_medios_titulacao_doutorado", 1),
           variacao("meses_medios_titulacao_doutorado", 1), delta_color="inverse",
-          help="Tempo médio entre a matrícula e a titulação.")
+          help=AJUDA["meses_medios_titulacao_doutorado"])
 
 
 def linhas(series: list[tuple[str, str, str]], formato: str, zero: bool = True) -> go.Figure:
@@ -163,10 +174,11 @@ st.plotly_chart(fig, use_container_width=True)
 
 st.divider()
 
-st.subheader(f"Comparação entre as UFs em {ano}")
+st.subheader(f"Comparação entre as UFs em {ano}", help=AJUDA["uf_rede"])
 indicador = st.columns([2, 4])[0].selectbox(
-    "Indicador", list(INDICADORES_DISCENTES), format_func=lambda c: INDICADORES_DISCENTES[c][0]
+    "Indicador", list(INDICADORES_DISCENTES), format_func=lambda c: INDICADORES_DISCENTES[c][0],
 )
+st.caption(ajuda(indicador))
 rotulo, casas, sufixo = INDICADORES_DISCENTES[indicador]
 formato = f",.{casas}f"
 
@@ -202,7 +214,7 @@ with st.expander(f"Ver todos os indicadores das UFs em {ano}"):
     colunas = ["uf", "regiao", "matriculados", "titulados_mestrado", "titulados_doutorado",
                *INDICADORES_DISCENTES]
     formatos = {
-        c: st.column_config.NumberColumn(r, format=f"%.{k}f" if k else None)
+        c: st.column_config.NumberColumn(r, format=f"%.{k}f" if k else None, help=ajuda(c))
         for c, (r, k, _) in INDICADORES_DISCENTES.items()
     }
     st.dataframe(
@@ -210,11 +222,11 @@ with st.expander(f"Ver todos os indicadores das UFs em {ano}"):
         hide_index=True,
         use_container_width=True,
         column_config={
-            "uf": "UF",
-            "regiao": "Região",
-            "matriculados": st.column_config.NumberColumn("Matriculados"),
-            "titulados_mestrado": st.column_config.NumberColumn("Titulados no mestrado"),
-            "titulados_doutorado": st.column_config.NumberColumn("Titulados no doutorado"),
+            "uf": coluna_texto("uf_rede", "UF"),
+            "regiao": coluna_texto("regiao", "Região"),
+            "matriculados": coluna_numero("matriculados", "Matriculados"),
+            "titulados_mestrado": coluna_numero("titulados_mestrado", "Titulados no mestrado"),
+            "titulados_doutorado": coluna_numero("titulados_doutorado", "Titulados no doutorado"),
             **formatos,
         },
     )

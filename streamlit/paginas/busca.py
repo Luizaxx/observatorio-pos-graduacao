@@ -3,6 +3,7 @@ import unicodedata
 import pandas as pd
 import streamlit as st
 
+from ajuda import AJUDA
 from db import consultar
 from graficos import FONTE, nome, numero
 
@@ -43,18 +44,24 @@ st.caption("Consulte os programas de pós-graduação com os dados da coleta mai
 busca = st.text_input(
     "Programa ou instituição",
     placeholder="Ex.: computação, UFMG, saúde coletiva",
+    help=AJUDA["busca_programa"],
 )
 
 f1, f2, f3, f4 = st.columns([2, 3, 2, 2])
-ufs = f1.multiselect("UF", sorted(dados["uf"].unique()), placeholder="Todas")
+ufs = f1.multiselect(
+    "UF", sorted(dados["uf"].unique()), placeholder="Todas", help=AJUDA["uf"]
+)
 grandes_areas = f2.multiselect(
-    "Grande área", sorted(dados["grande_area"].unique(), key=str.lower), placeholder="Todas"
+    "Grande área", sorted(dados["grande_area"].unique(), key=str.lower), placeholder="Todas",
+    help=AJUDA["grande_area"],
 )
 modalidades = f3.multiselect(
-    "Modalidade", sorted(dados["modalidade"].unique()), placeholder="Todas"
+    "Modalidade", sorted(dados["modalidade"].unique()), placeholder="Todas",
+    help=AJUDA["modalidade"],
 )
 conceitos = f4.multiselect(
-    "Conceito", ["7", "6", "5", "4", "3", "2", "1", SEM_AVALIACAO], placeholder="Todos"
+    "Conceito", ["7", "6", "5", "4", "3", "2", "1", SEM_AVALIACAO], placeholder="Todos",
+    help=AJUDA["conceito"],
 )
 so_atuais = st.toggle(
     "Só programas da coleta mais recente",
@@ -120,8 +127,19 @@ if total:
         column_config={
             "Código": None,
             "Programa": st.column_config.TextColumn(width="large"),
-            "Início": st.column_config.NumberColumn(format="%d"),
-            "Último ano-base": st.column_config.NumberColumn(format="%d"),
+            "UF": st.column_config.TextColumn(help=AJUDA["uf"]),
+            "Conceito": st.column_config.TextColumn(help=AJUDA["conceito"]),
+            "Modalidade": st.column_config.TextColumn(help=AJUDA["modalidade"]),
+            "Grau": st.column_config.TextColumn(help=AJUDA["grau"]),
+            "Área de avaliação": st.column_config.TextColumn(help=AJUDA["area_avaliacao"]),
+            "Grande área": st.column_config.TextColumn(help=AJUDA["grande_area"]),
+            "Situação": st.column_config.TextColumn(help=AJUDA["situacao"]),
+            "Início": st.column_config.NumberColumn(
+                format="%d", help="Ano em que o programa começou a funcionar."
+            ),
+            "Último ano-base": st.column_config.NumberColumn(
+                format="%d", help="Última coleta da CAPES em que o programa aparece."
+            ),
         },
     )
 else:
