@@ -1,6 +1,8 @@
 x-airflow-common: &airflow-common
-  build: .
+  # a imagem é construída só pelo airflow-init (ver lá); os outros serviços
+  # reaproveitam a mesma tag e nunca tentam baixá-la de um registry
   image: observatorio-airflow:2.10.5
+  pull_policy: never
   env_file: .env
   environment:
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -87,6 +89,9 @@ services:
 
   airflow-init:
     <<: *airflow-common
+    # um único serviço com build: se vários constroem a mesma tag em paralelo,
+    # o `up --build` numa máquina nova falha com "image already exists"
+    build: .
     command: >
       bash -c "airflow db migrate &&
       airflow users create --username ${AIRFLOW_ADMIN_USER} --password ${AIRFLOW_ADMIN_PASSWORD}

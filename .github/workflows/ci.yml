@@ -55,6 +55,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
       - run: docker compose config --quiet
+      # constrói as imagens como numa máquina nova: pega serviços disputando a mesma tag
+      - run: docker compose build
 
   dbt:
     name: dbt e painel com amostras
