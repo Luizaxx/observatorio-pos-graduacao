@@ -227,7 +227,7 @@ A cada pull request e a cada push na `main`, o GitHub Actions roda quatro jobs (
 | docker compose | O `docker-compose.yml` é válido com o `.env.example` |
 | dbt e painel com amostras | Sobe Postgres com pgvector e MinIO, carrega as amostras de `tests/amostras` no lake e na bronze com o mesmo código da ingestão, roda o `dbt build` com os 75 testes e abre as seis páginas do painel |
 
-As amostras têm 30 programas em dois anos-base e os discentes e trabalhos desses programas no último ano, com o mesmo encoding e as mesmas colunas dos arquivos da CAPES. Dados pessoais foram trocados por valores fictícios. Para refazê-las, se a CAPES mudar o formato dos arquivos: `python scripts/gerar_amostras.py`.
+As amostras têm 30 programas em dois anos-base, mais um programa em rede nacional (PROFMAT) com discentes e trabalhos em três UFs, e os discentes e trabalhos desses programas no último ano, com o mesmo encoding e as mesmas colunas dos arquivos da CAPES. Dados pessoais foram trocados por valores fictícios. Para refazê-las, se a CAPES mudar o formato dos arquivos: `python scripts/gerar_amostras.py`.
 
 Para rodar os testes no host:
 
